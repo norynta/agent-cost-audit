@@ -1,0 +1,461 @@
+"""
+Norynta AI — In-Line Agent Runtime Circuit Breaker & Spend Proxy.
+
+Drop-in OpenAI/Anthropic-compatible HTTP reverse proxy with zero external
+dependencies (Python 3.9+ stdlib only):
+  1. Hard Spend Cap (--max-cost-usd, --max-session-cost-usd): blocks runaway
+     agent spend before the request reaches the upstream LLM API (HTTP 429).
+  2. Runaway Loop Circuit Breaker (--max-retries, --loop-window-sec): detects
+     repeated identical prompts/tool loops and trips with HTTP 429.
+  3. Deterministic JSONL Trace Log (--log-file): emits OTel-compatible JSONL
+     records with SHA-256 receipts, directly auditable by `agent-cost-audit`.
+  4. Live Stats Endpoint: GET /_norynta/stats and GET /_norynta/health.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import threading
+import time
+import urllib.error
+import urllib.request
+import uuid
+from collections import defaultdict, deque
+from dataclasses import dataclass, field
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import urljoin
+
+from .analyzer import MODEL_PRICING_PER_1M, __version__
+
+HOP_BY_HOP_HEADERS = frozenset(
+    {
+        "connection",
+        "keep-alive",
+        "proxy-authenticate",
+        "proxy-authorization",
+        "te",
+        "trailers",
+        "transfer-encoding",
+        "upgrade",
+        "host",
+        "content-length",
+    }
+)
+
+
+def estimate_cost_usd(model: str, prompt_tokens: int, completion_tokens: int) -> float:
+    """Estimate USD cost using MODEL_PRICING_PER_1M with longest-prefix match."""
+    m = (model or "").strip().lower()
+    in_rate, out_rate = (2.50, 10.00)  # conservative fallback
+    best_len = 0
+    for key, rates in MODEL_PRICING_PER_1M.items():
+        if key in m and len(key) > best_len:
+            in_rate, out_rate = rates
+            best_len = len(key)
+    cost = (max(0, prompt_tokens) / 1_000_000.0) * in_rate + (
+        max(0, completion_tokens) / 1_000_000.0
+    ) * out_rate
+    return round(cost, 8)
+
+
+def fingerprint_request(path: str, payload: dict[str, Any]) -> str:
+    """Deterministic SHA-256 fingerprint for loop detection."""
+    model = str(payload.get("model", "")).strip().lower()
+    messages = payload.get("messages")
+    if isinstance(messages, list) and messages:
+        # Focus on the trailing 2 messages so identical retry loops match
+        tail = messages[-2:]
+    else:
+        tail = payload.get("input") or payload.get("prompt") or ""
+    canonical = json.dumps(
+        {"path": path, "model": model, "tail": tail},
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:24]
+
+
+def extract_usage(response_json: dict[str, Any]) -> tuple[int, int]:
+    """Extract (prompt_tokens, completion_tokens) from OpenAI or Anthropic JSON."""
+    usage = response_json.get("usage")
+    if not isinstance(usage, dict):
+        return (0, 0)
+    prompt = int(usage.get("prompt_tokens") or usage.get("input_tokens") or 0)
+    completion = int(usage.get("completion_tokens") or usage.get("output_tokens") or 0)
+    return (max(0, prompt), max(0, completion))
+
+
+@dataclass
+class ProxyConfig:
+    upstream_url: str = "https://api.openai.com"
+    host: str = "127.0.0.1"
+    port: int = 8787
+    max_cost_usd: float | None = None
+    max_session_cost_usd: float | None = None
+    max_retries: int = 3
+    loop_window_sec: float = 300.0
+    timeout_sec: float = 120.0
+    log_file: Path | None = None
+
+
+@dataclass
+class GuardDecision:
+    allowed: bool
+    reason: str = ""
+    code: str = ""
+    message: str = ""
+    fingerprint: str = ""
+
+
+class BudgetGuard:
+    """Thread-safe runtime spend cap and runaway-loop circuit breaker."""
+
+    def __init__(self, config: ProxyConfig) -> None:
+        self.config = config
+        self._lock = threading.Lock()
+        self.started_at = time.time()
+        self.total_cost_usd: float = 0.0
+        self.estimated_saved_usd: float = 0.0
+        self.session_costs: dict[str, float] = defaultdict(float)
+        self.requests_total: int = 0
+        self.requests_allowed: int = 0
+        self.blocked_budget: int = 0
+        self.blocked_loops: int = 0
+        self.upstream_errors: int = 0
+        self._fp_timestamps: dict[tuple[str, str], deque[float]] = defaultdict(deque)
+        self._fp_last_cost: dict[str, float] = {}
+
+    def check_request(self, session_id: str, path: str, payload: dict[str, Any]) -> GuardDecision:
+        """Check budget caps and runaway-loop rules before forwarding upstream."""
+        now = time.time()
+        fp = fingerprint_request(path, payload)
+
+        with self._lock:
+            self.requests_total += 1
+
+            # 1. Global hard spend cap
+            if (
+                self.config.max_cost_usd is not None
+                and self.total_cost_usd >= self.config.max_cost_usd
+            ):
+                self.blocked_budget += 1
+                est = self._fp_last_cost.get(fp, 0.01)
+                self.estimated_saved_usd = round(self.estimated_saved_usd + est, 6)
+                return GuardDecision(
+                    allowed=False,
+                    reason="budget_exceeded",
+                    code="norynta_budget_exceeded",
+                    message=(
+                        f"Norynta runtime budget cap reached: "
+                        f"${self.total_cost_usd:.4f} >= ${self.config.max_cost_usd:.4f} max_cost_usd."
+                    ),
+                    fingerprint=fp,
+                )
+
+            # 2. Per-session hard spend cap
+            sess_cost = self.session_costs.get(session_id, 0.0)
+            if (
+                self.config.max_session_cost_usd is not None
+                and sess_cost >= self.config.max_session_cost_usd
+            ):
+                self.blocked_budget += 1
+                est = self._fp_last_cost.get(fp, 0.01)
+                self.estimated_saved_usd = round(self.estimated_saved_usd + est, 6)
+                return GuardDecision(
+                    allowed=False,
+                    reason="session_budget_exceeded",
+                    code="norynta_session_budget_exceeded",
+                    message=(
+                        f"Norynta session '{session_id}' budget cap reached: "
+                        f"${sess_cost:.4f} >= ${self.config.max_session_cost_usd:.4f}."
+                    ),
+                    fingerprint=fp,
+                )
+
+            # 3. Runaway retry / identical-prompt loop breaker
+            if self.config.max_retries > 0:
+                key = (session_id, fp)
+                q = self._fp_timestamps[key]
+                cutoff = now - self.config.loop_window_sec
+                while q and q[0] < cutoff:
+                    q.popleft()
+                if len(q) >= self.config.max_retries:
+                    self.blocked_loops += 1
+                    est = self._fp_last_cost.get(fp, 0.01)
+                    self.estimated_saved_usd = round(self.estimated_saved_usd + est, 6)
+                    return GuardDecision(
+                        allowed=False,
+                        reason="loop_detected",
+                        code="norynta_loop_detected",
+                        message=(
+                            f"Norynta circuit breaker tripped: identical request repeated "
+                            f"{len(q)} times within {int(self.config.loop_window_sec)}s "
+                            f"(limit: {self.config.max_retries})."
+                        ),
+                        fingerprint=fp,
+                    )
+                q.append(now)
+
+            self.requests_allowed += 1
+            return GuardDecision(allowed=True, fingerprint=fp)
+
+    def record_completion(
+        self,
+        *,
+        session_id: str,
+        model: str,
+        fingerprint: str,
+        prompt_tokens: int,
+        completion_tokens: int,
+        status_code: int,
+        explicit_cost_usd: float | None = None,
+    ) -> float:
+        cost = (
+            explicit_cost_usd
+            if explicit_cost_usd is not None
+            else estimate_cost_usd(model, prompt_tokens, completion_tokens)
+        )
+        with self._lock:
+            self.total_cost_usd = round(self.total_cost_usd + cost, 8)
+            self.session_costs[session_id] = round(self.session_costs[session_id] + cost, 8)
+            if cost > 0:
+                self._fp_last_cost[fingerprint] = cost
+            if status_code >= 400:
+                self.upstream_errors += 1
+        return cost
+
+    def write_log(self, record: dict[str, Any]) -> None:
+        if self.config.log_file is None:
+            return
+        receipt_src = json.dumps(record, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        record_with_receipt = dict(record)
+        record_with_receipt["receipt_sha256"] = hashlib.sha256(receipt_src).hexdigest()
+        line = json.dumps(record_with_receipt, separators=(",", ":")) + "\n"
+        with self._lock:
+            if self.config.log_file.parent and not self.config.log_file.parent.exists():
+                self.config.log_file.parent.mkdir(parents=True, exist_ok=True)
+            with self.config.log_file.open("a", encoding="utf-8") as fh:
+                fh.write(line)
+
+    def stats(self) -> dict[str, Any]:
+        with self._lock:
+            return {
+                "service": "norynta-agent-runtime-proxy",
+                "version": __version__,
+                "uptime_sec": round(time.time() - self.started_at, 2),
+                "upstream_url": self.config.upstream_url,
+                "requests_total": self.requests_total,
+                "requests_allowed": self.requests_allowed,
+                "blocked_budget": self.blocked_budget,
+                "blocked_loops": self.blocked_loops,
+                "upstream_errors": self.upstream_errors,
+                "total_cost_usd": round(self.total_cost_usd, 6),
+                "estimated_saved_usd": round(self.estimated_saved_usd, 6),
+                "max_cost_usd": self.config.max_cost_usd,
+                "max_session_cost_usd": self.config.max_session_cost_usd,
+                "max_retries": self.config.max_retries,
+                "loop_window_sec": self.config.loop_window_sec,
+            }
+
+
+def _make_handler(guard: BudgetGuard) -> type[BaseHTTPRequestHandler]:
+    class NoryntaProxyHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+            # Silence default stderr logging during tests/library runs unless desired
+            return
+
+        def _send_json(self, status: int, data: dict[str, Any], extra_headers: dict[str, str] | None = None) -> None:
+            body = json.dumps(data, indent=2).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("X-Norynta-Runtime", __version__)
+            if extra_headers:
+                for k, v in extra_headers.items():
+                    self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self) -> None:  # noqa: N802
+            if self.path == "/_norynta/health":
+                self._send_json(200, {"status": "ok", "version": __version__})
+                return
+            if self.path == "/_norynta/stats":
+                self._send_json(200, guard.stats())
+                return
+            self._forward("GET", b"")
+
+        def do_POST(self) -> None:  # noqa: N802
+            length = int(self.headers.get("Content-Length") or 0)
+            raw_body = self.rfile.read(length) if length > 0 else b""
+            session_id = self.headers.get("X-Norynta-Session") or "default"
+            trace_id = self.headers.get("X-Norynta-Trace-Id") or f"tr_{uuid.uuid4().hex[:12]}"
+
+            payload: dict[str, Any] = {}
+            if raw_body:
+                try:
+                    parsed = json.loads(raw_body.decode("utf-8"))
+                    if isinstance(parsed, dict):
+                        payload = parsed
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    payload = {}
+
+            model = str(payload.get("model") or "unknown")
+            decision = guard.check_request(session_id=session_id, path=self.path, payload=payload)
+
+            if not decision.allowed:
+                guard.write_log(
+                    {
+                        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                        "trace_id": trace_id,
+                        "span_id": f"sp_{uuid.uuid4().hex[:10]}",
+                        "session_id": session_id,
+                        "model": model,
+                        "path": self.path,
+                        "prompt_tokens": 0,
+                        "completion_tokens": 0,
+                        "cost_usd": 0.0,
+                        "status": "blocked",
+                        "blocked_reason": decision.reason,
+                        "fingerprint": decision.fingerprint,
+                    }
+                )
+                self._send_json(
+                    429,
+                    {
+                        "error": {
+                            "type": decision.code,
+                            "code": decision.code,
+                            "message": decision.message,
+                        }
+                    },
+                    extra_headers={"X-Norynta-Blocked": decision.reason},
+                )
+                return
+
+            self._forward(
+                "POST",
+                raw_body,
+                session_id=session_id,
+                trace_id=trace_id,
+                model=model,
+                fingerprint=decision.fingerprint,
+            )
+
+        def _forward(
+            self,
+            method: str,
+            raw_body: bytes,
+            *,
+            session_id: str = "default",
+            trace_id: str = "",
+            model: str = "unknown",
+            fingerprint: str = "",
+        ) -> None:
+            base = guard.config.upstream_url.rstrip("/") + "/"
+            target_url = urljoin(base, self.path.lstrip("/"))
+
+            fwd_headers: dict[str, str] = {}
+            for k, v in self.headers.items():
+                if k.lower() not in HOP_BY_HOP_HEADERS:
+                    fwd_headers[k] = v
+
+            req = urllib.request.Request(
+                target_url,
+                data=raw_body if method == "POST" else None,
+                headers=fwd_headers,
+                method=method,
+            )
+
+            status_code = 502
+            resp_body = b""
+            resp_headers: list[tuple[str, str]] = []
+
+            try:
+                with urllib.request.urlopen(req, timeout=guard.config.timeout_sec) as resp:
+                    status_code = resp.status
+                    resp_body = resp.read()
+                    resp_headers = list(resp.headers.items())
+            except urllib.error.HTTPError as err:
+                status_code = err.code
+                resp_body = err.read()
+                resp_headers = list(err.headers.items()) if err.headers else []
+            except urllib.error.URLError as err:
+                self._send_json(
+                    502,
+                    {
+                        "error": {
+                            "type": "norynta_upstream_error",
+                            "code": "norynta_upstream_error",
+                            "message": f"Upstream unreachable: {err.reason}",
+                        }
+                    },
+                )
+                return
+
+            prompt_tokens = 0
+            completion_tokens = 0
+            resp_model = model
+            if method == "POST" and resp_body:
+                try:
+                    parsed_resp = json.loads(resp_body.decode("utf-8"))
+                    if isinstance(parsed_resp, dict):
+                        prompt_tokens, completion_tokens = extract_usage(parsed_resp)
+                        if parsed_resp.get("model"):
+                            resp_model = str(parsed_resp["model"])
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    pass
+
+            cost_usd = 0.0
+            if method == "POST":
+                cost_usd = guard.record_completion(
+                    session_id=session_id,
+                    model=resp_model,
+                    fingerprint=fingerprint,
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    status_code=status_code,
+                )
+                guard.write_log(
+                    {
+                        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                        "trace_id": trace_id or f"tr_{uuid.uuid4().hex[:12]}",
+                        "span_id": f"sp_{uuid.uuid4().hex[:10]}",
+                        "session_id": session_id,
+                        "model": resp_model,
+                        "path": self.path,
+                        "prompt_tokens": prompt_tokens,
+                        "completion_tokens": completion_tokens,
+                        "cost_usd": cost_usd,
+                        "status": "ok" if status_code < 400 else "error",
+                        "http_status": status_code,
+                        "fingerprint": fingerprint,
+                    }
+                )
+
+            self.send_response(status_code)
+            for k, v in resp_headers:
+                if k.lower() not in HOP_BY_HOP_HEADERS:
+                    self.send_header(k, v)
+            self.send_header("Content-Length", str(len(resp_body)))
+            self.send_header("X-Norynta-Runtime", __version__)
+            if method == "POST":
+                self.send_header("X-Norynta-Cost-Usd", f"{cost_usd:.6f}")
+            self.end_headers()
+            self.wfile.write(resp_body)
+
+    return NoryntaProxyHandler
+
+
+def create_proxy_server(config: ProxyConfig) -> tuple[ThreadingHTTPServer, BudgetGuard]:
+    """Create a configured ThreadingHTTPServer + BudgetGuard (useful for CLI and tests)."""
+    guard = BudgetGuard(config)
+    handler_cls = _make_handler(guard)
+    server = ThreadingHTTPServer((config.host, config.port), handler_cls)
+    return server, guard

@@ -61,7 +61,7 @@ class TestPackageAndAnalyzerEdgeCases(unittest.TestCase):
     def test_pyproject_toml_zero_dependencies(self) -> None:
         text = (ROOT_DIR / "pyproject.toml").read_text(encoding="utf-8")
         self.assertIn('name = "agent-cost-audit"', text)
-        self.assertIn('version = "0.1.0"', text)
+        self.assertIn(f'version = "{agent_cost_audit.__version__}"', text)
         self.assertIn('requires-python = ">=3.9"', text)
         self.assertIn("dependencies = []", text)
         self.assertIn('agent-cost-audit = "agent_cost_audit.cli:main"', text)

@@ -26,15 +26,27 @@ from .analyzer import (
     render_markdown,
 )
 from .cli import main
+from .proxy import (
+    BudgetGuard,
+    GuardDecision,
+    ProxyConfig,
+    create_proxy_server,
+    estimate_cost_usd,
+    extract_usage,
+    fingerprint_request,
+)
 
 __all__ = [
     "AuditSummary",
+    "BudgetGuard",
     "CTA_AUDIT_OFFER",
     "CTA_MCPGATE_URL",
     "FAST_MODEL_DISCOUNT",
     "FAST_MODEL_HINTS",
     "FRONTIER_MODELS",
+    "GuardDecision",
     "MODEL_PRICING_PER_1M",
+    "ProxyConfig",
     "ZERO_LIABILITY_DISCLAIMER",
     "__version__",
     "analyze_flex_csv",
@@ -43,9 +55,13 @@ __all__ = [
     "analyze_jsonl_text",
     "analyze_resolution_csv",
     "analyze_resolution_csv_text",
+    "create_proxy_server",
+    "estimate_cost_usd",
     "evaluate_48h_demand_gate",
     "evaluate_48h_robotics_gate",
     "evaluate_dec29_stop_rule",
+    "extract_usage",
+    "fingerprint_request",
     "get_sample_trace_path",
     "main",
     "render_json",

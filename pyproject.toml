@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-cost-audit"
-version = "0.1.0"
-description = "Zero-dependency deterministic AI-agent action-inflation, retry-loop, and failure-tax audit CLI"
+version = "0.2.0"
+description = "Zero-dependency AI-agent runtime circuit breaker proxy & deterministic trace-cost audit CLI"
 readme = "README.md"
 requires-python = ">=3.9"
 dependencies = []

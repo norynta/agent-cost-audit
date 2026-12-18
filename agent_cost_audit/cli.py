@@ -17,6 +17,7 @@ from .analyzer import (
     render_json,
     render_markdown,
 )
+from .proxy import ProxyConfig, create_proxy_server
 
 
 def _add_common_options(parser: argparse.ArgumentParser, *, default_label: str = "") -> None:
@@ -62,6 +63,63 @@ def _build_demo_parser() -> argparse.ArgumentParser:
         description="Run a 60-second deterministic audit on the bundled synthetic OTel trace.",
     )
     _add_common_options(p, default_label="60-SECOND DEMO")
+    return p
+
+
+def _build_proxy_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="agent-cost-audit proxy",
+        description=(
+            "Start the zero-dependency in-line AI-agent runtime circuit breaker proxy "
+            "(hard spend caps, runaway loop blocking, SHA-256 JSONL receipts)."
+        ),
+    )
+    p.add_argument(
+        "--upstream",
+        default="https://api.openai.com",
+        help="Upstream LLM API base URL (default: https://api.openai.com)",
+    )
+    p.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="Bind host (default: 127.0.0.1)",
+    )
+    p.add_argument(
+        "--port",
+        type=int,
+        default=8787,
+        help="Bind port (default: 8787)",
+    )
+    p.add_argument(
+        "--max-cost-usd",
+        type=float,
+        default=None,
+        help="Hard global USD spend cap; requests beyond this return HTTP 429",
+    )
+    p.add_argument(
+        "--max-session-cost-usd",
+        type=float,
+        default=None,
+        help="Hard per-session USD spend cap (keyed by X-Norynta-Session header)",
+    )
+    p.add_argument(
+        "--max-retries",
+        type=int,
+        default=3,
+        help="Max identical prompt/tool retries allowed inside --loop-window-sec (0 disables; default: 3)",
+    )
+    p.add_argument(
+        "--loop-window-sec",
+        type=float,
+        default=300.0,
+        help="Sliding window in seconds for loop detection (default: 300)",
+    )
+    p.add_argument(
+        "--log-file",
+        type=Path,
+        default=None,
+        help="Optional JSONL file path for cryptographic cost & block receipts",
+    )
     return p
 
 
@@ -133,6 +191,34 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not raw_argv:
         _build_direct_parser().parse_args([])
         return 2  # pragma: no cover (parse_args([]) raises SystemExit(2))
+
+    if raw_argv[0] == "proxy":
+        args = _build_proxy_parser().parse_args(raw_argv[1:])
+        cfg = ProxyConfig(
+            upstream_url=args.upstream,
+            host=args.host,
+            port=args.port,
+            max_cost_usd=args.max_cost_usd,
+            max_session_cost_usd=args.max_session_cost_usd,
+            max_retries=args.max_retries,
+            loop_window_sec=args.loop_window_sec,
+            log_file=args.log_file,
+        )
+        server, _guard = create_proxy_server(cfg)
+        bound_host, bound_port = server.server_address[:2]
+        sys.stderr.write(
+            f"norynta agent-cost-audit proxy v{__version__} listening on "
+            f"http://{bound_host}:{bound_port} -> {cfg.upstream_url}\n"
+            f"  max_cost_usd={cfg.max_cost_usd} max_session_cost_usd={cfg.max_session_cost_usd} "
+            f"max_retries={cfg.max_retries} stats=http://{bound_host}:{bound_port}/_norynta/stats\n"
+        )
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            server.server_close()
+        return 0
 
     has_format_flag = any(arg == "--format" or arg.startswith("--format=") for arg in raw_argv)
 
