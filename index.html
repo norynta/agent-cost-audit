@@ -1,0 +1,1399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Norynta AI — 60-Second Agent Cost &amp; Failure-Tax Audit</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #131a26;
+      --surface-2: #1a2333;
+      --border: #28354d;
+      --text: #eef3fb;
+      --muted: #98a8c2;
+      --accent: #38bdf8;
+      --accent-strong: #0284c7;
+      --good: #22c55e;
+      --good-bg: rgba(34, 197, 94, 0.14);
+      --warn: #f59e0b;
+      --warn-bg: rgba(245, 158, 11, 0.14);
+      --bad: #ef4444;
+      --bad-bg: rgba(239, 68, 68, 0.14);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: radial-gradient(circle at top right, #162238 0%, var(--bg) 55%);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 20px 56px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 24px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand-tag {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 999px;
+      padding: 4px 10px;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 28px;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      max-width: 720px;
+      font-size: 15px;
+    }
+
+    .cta-box {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.16), rgba(34, 197, 94, 0.12));
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 12px;
+      padding: 14px 18px;
+      min-width: 280px;
+      max-width: 360px;
+    }
+
+    .cta-box h2 {
+      margin: 0 0 6px;
+      font-size: 15px;
+      color: #ffffff;
+    }
+
+    .cta-box p {
+      margin: 0 0 12px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .cta-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn:hover {
+      background: #223047;
+      border-color: #3f5375;
+    }
+
+    .btn-primary {
+      background: var(--accent-strong);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: #0369a1;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 20px;
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    select, input[type="number"], input[type="text"], textarea {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 14px;
+      font-family: var(--sans);
+    }
+
+    textarea {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      min-height: 156px;
+      resize: vertical;
+      line-height: 1.45;
+    }
+
+    .sample-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .sample-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .drop-zone {
+      border: 1.5px dashed var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: rgba(11, 15, 23, 0.55);
+    }
+
+    .drop-zone.drag-over {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+    }
+
+    .drop-zone span {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .error-banner {
+      display: none;
+      margin-top: 12px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: var(--bad-bg);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fecaca;
+      font-size: 13px;
+      font-family: var(--mono);
+    }
+
+    .error-banner.visible { display: block; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+
+    .kpi-label {
+      font-size: 12px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 4px;
+    }
+
+    .kpi-value {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .badge-pass {
+      background: var(--good-bg);
+      color: #86efac;
+      border: 1px solid rgba(34, 197, 94, 0.4);
+    }
+
+    .badge-fail {
+      background: var(--warn-bg);
+      color: #fde68a;
+      border: 1px solid rgba(245, 158, 11, 0.4);
+    }
+
+    .results-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 20px;
+    }
+
+    @media (min-width: 860px) {
+      .results-grid {
+        grid-template-columns: 1fr 1.5fr;
+      }
+    }
+
+    .section-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 0 0 12px;
+    }
+
+    .section-header h3 {
+      margin: 0;
+      font-size: 16px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    td.num, th.num {
+      text-align: right;
+      font-family: var(--mono);
+    }
+
+    code {
+      font-family: var(--mono);
+      font-size: 12px;
+      background: var(--bg);
+      padding: 2px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+    }
+
+    .disclaimer {
+      font-size: 12.5px;
+      color: var(--muted);
+      border-left: 3px solid var(--accent);
+      padding: 8px 14px;
+      background: rgba(56, 189, 248, 0.06);
+      border-radius: 0 8px 8px 0;
+      margin-top: 16px;
+    }
+
+    .footer-cta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-top: 20px;
+      padding: 18px;
+      border-radius: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <span class="brand-tag">Norynta AI · 100% Client-Side · Zero External Calls</span>
+        <h1>60-Second Agent Action-Inflation &amp; Failure-Tax Audit</h1>
+        <p class="subtitle">
+          Deterministic local analyzer for <strong>OTel / LangSmith JSONL</strong>,
+          <strong>Salesforce Agentforce Flex Credit CSV</strong>, and
+          <strong>Intercom Fin / Zendesk Resolution CSV</strong>. Your trace data never leaves this browser tab.
+        </p>
+      </div>
+      <div class="cta-box">
+        <h2>$999 48-Hour Deterministic Audit</h2>
+        <p>
+          3x Fee Guarantee: if we do not identify &ge; $3,000/yr in verifiable recoverable waste, 100% refund.
+          Pair with <strong>mcpgate</strong> ($49 Pro Pass / $149/mo Team Guard).
+        </p>
+        <div class="cta-actions">
+          <a class="btn btn-primary" href="https://mcpgate.norynta.com" target="_blank" rel="noopener noreferrer">Open mcpgate.norynta.com</a>
+          <a class="btn" href="mailto:zach@norynta.com?subject=48-Hour%20Agent%20Cost%20Audit%20(%24999)">Request $999 Audit</a>
+        </div>
+      </div>
+    </header>
+
+    <section class="panel" aria-label="Audit Input Controls">
+      <div class="sample-bar">
+        <div class="sample-buttons">
+          <button type="button" class="btn" id="btn-sample-jsonl">Load OTel JSONL Demo</button>
+          <button type="button" class="btn" id="btn-sample-flex">Load Agentforce Flex CSV</button>
+          <button type="button" class="btn" id="btn-sample-resolution">Load Fin / Zendesk Resolution CSV</button>
+        </div>
+        <div class="sample-buttons">
+          <button type="button" class="btn btn-primary" id="btn-run-audit">Run 60s Audit</button>
+          <button type="button" class="btn" id="btn-download-md">Download Markdown</button>
+          <button type="button" class="btn" id="btn-download-json">Download JSON</button>
+        </div>
+      </div>
+
+      <div class="controls-grid">
+        <div>
+          <label for="format-select">Export Format</label>
+          <select id="format-select">
+            <option value="jsonl">OTel / LangSmith JSONL (jsonl)</option>
+            <option value="flex_csv">Salesforce Flex Credit CSV (flex_csv)</option>
+            <option value="resolution_csv">Intercom Fin / Zendesk CSV (resolution_csv)</option>
+          </select>
+        </div>
+        <div>
+          <label for="window-days">Sample Window (Days)</label>
+          <input type="number" id="window-days" min="1" step="1" value="7">
+        </div>
+        <div>
+          <label for="audit-fee">Audit Fee (USD)</label>
+          <input type="number" id="audit-fee" min="0" step="1" value="999">
+        </div>
+        <div>
+          <label for="report-label">Report Label</label>
+          <input type="text" id="report-label" value="60-SECOND BROWSER DEMO">
+        </div>
+      </div>
+
+      <div class="drop-zone" id="drop-zone">
+        <span>Drag &amp; drop a local <code>.jsonl</code> or <code>.csv</code> file here, or paste below:</span>
+        <input type="file" id="file-input" accept=".jsonl,.json,.csv,.txt">
+      </div>
+
+      <label for="trace-input">Anonymized Trace / Billing Export</label>
+      <textarea id="trace-input" spellcheck="false"></textarea>
+      <div class="error-banner" id="error-banner" role="alert"></div>
+    </section>
+
+    <section class="kpi-grid" aria-label="Audit Key Metrics">
+      <div class="kpi-card">
+        <div class="kpi-label">Observed Window Spend</div>
+        <div class="kpi-value" id="kpi-spend">$0.00</div>
+        <div class="kpi-sub" id="kpi-records">0 records · 0 sessions</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Recoverable Waste</div>
+        <div class="kpi-value" id="kpi-waste">$0.00</div>
+        <div class="kpi-sub" id="kpi-waste-pct">0.0% of window spend</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label" id="kpi-cat1-label">Retry-Loop Waste</div>
+        <div class="kpi-value" id="kpi-cat1">$0.00</div>
+        <div class="kpi-sub">3rd+ identical tool/action</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label" id="kpi-cat2-label">Failed-Trace Tax</div>
+        <div class="kpi-value" id="kpi-cat2">$0.00</div>
+        <div class="kpi-sub">Errors, timeouts, no-impact</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label" id="kpi-cat3-label">Model Over-Provisioning</div>
+        <div class="kpi-value" id="kpi-cat3">$0.00</div>
+        <div class="kpi-sub">Frontier model on trivial spans</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Annualized Savings</div>
+        <div class="kpi-value" id="kpi-annual">$0.00/yr</div>
+        <div class="kpi-sub"><span id="kpi-badge" class="badge badge-fail">BELOW 3x FEE</span></div>
+      </div>
+    </section>
+
+    <section class="results-grid">
+      <div class="panel">
+        <div class="section-header">
+          <h3>Waste Breakdown</h3>
+          <code id="meta-format">otel_langsmith_jsonl</code>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Category</th>
+              <th class="num">Recoverable (USD)</th>
+            </tr>
+          </thead>
+          <tbody id="breakdown-body"></tbody>
+        </table>
+      </div>
+
+      <div class="panel">
+        <div class="section-header">
+          <h3>Top Offending Traces / Sessions</h3>
+          <span class="kpi-sub" id="exec-time">Computed in &lt; 1 ms</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th class="num">Spend</th>
+              <th class="num">Waste</th>
+              <th>Reasons</th>
+            </tr>
+          </thead>
+          <tbody id="offenders-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="disclaimer" id="disclaimer-box"></div>
+
+    <section class="footer-cta">
+      <div>
+        <strong>Ready to enforce tool guardrails and cut agent action-inflation?</strong>
+        <div class="kpi-sub">
+          Pre-audit MCP manifests at <code>https://mcpgate.norynta.com</code> ($49 Pro Pass / $149/mo Team Guard) or book the $999 48-hour deterministic trace audit.
+        </div>
+      </div>
+      <div class="cta-actions">
+        <a class="btn btn-primary" href="https://mcpgate.norynta.com" target="_blank" rel="noopener noreferrer">Scan with mcpgate</a>
+        <a class="btn" href="mailto:zach@norynta.com?subject=Norynta%20%24999%2048-Hour%20Agent%20Cost%20Audit">Book $999 48h Audit</a>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (function (root) {
+      "use strict";
+
+      var ZERO_LIABILITY_DISCLAIMER =
+        "DISCLAIMER: Informational technical cost & reliability audit only. " +
+        "Not formal SOC 2, ISO 42001, AIUC-1 certification, legal, or accounting advice. " +
+        "All savings estimates are derived strictly from the submitted sample window and " +
+        "should be verified against your billing ledger before vendor dispute or config changes.";
+
+      var CTA_MCPGATE_URL = "https://mcpgate.norynta.com";
+      var CTA_AUDIT_OFFER =
+        "$999 48-hour deterministic trace audit " +
+        "(3x fee guarantee: <$3,000/yr recoverable waste found = 100% refund)";
+
+      var MODEL_PRICING_PER_1M = {
+        "gpt-5": [5.00, 15.00],
+        "gpt-4o": [2.50, 10.00],
+        "o3": [10.00, 40.00],
+        "claude-opus-4": [15.00, 75.00],
+        "claude-sonnet-4": [3.00, 15.00],
+        "gemini-2.5-pro": [1.25, 10.00],
+        "gpt-4o-mini": [0.15, 0.60],
+        "claude-haiku-4": [0.80, 4.00],
+        "gemini-2.5-flash": [0.15, 0.60]
+      };
+
+      var FRONTIER_MODELS = [
+        "gpt-5",
+        "gpt-4o",
+        "o3",
+        "claude-opus-4",
+        "claude-sonnet-4",
+        "gemini-2.5-pro"
+      ];
+      var FAST_MODEL_HINTS = ["mini", "flash", "haiku", "nano", "lite"];
+      var FAST_MODEL_DISCOUNT = 0.80;
+
+      var SAMPLE_JSONL = [
+        '{"trace_id": "syn-trace-001", "model": "claude-opus-4", "tool_name": "crm_lookup", "input_tokens": 1800, "output_tokens": 350, "cost_usd": 12.50, "status": "ok"}',
+        '{"trace_id": "syn-trace-001", "model": "claude-opus-4", "tool_name": "crm_lookup", "input_tokens": 2100, "output_tokens": 400, "cost_usd": 14.00, "status": "ok"}',
+        '{"trace_id": "syn-trace-001", "model": "claude-opus-4", "tool_name": "crm_lookup", "input_tokens": 2400, "output_tokens": 450, "cost_usd": 16.00, "status": "ok"}',
+        '{"trace_id": "syn-trace-001", "model": "claude-opus-4", "tool_name": "crm_lookup", "input_tokens": 2700, "output_tokens": 500, "cost_usd": 18.00, "status": "ok"}',
+        '{"trace_id": "syn-trace-002", "model": "gpt-5", "tool_name": "invoice_fetch", "input_tokens": 4000, "output_tokens": 900, "cost_usd": 35.00, "status": "timeout"}',
+        '{"trace_id": "syn-trace-003", "model": "claude-opus-4", "tool_name": "", "input_tokens": 220, "output_tokens": 40, "cost_usd": 15.00, "status": "ok"}',
+        '{"trace_id": "syn-trace-004", "model": "gpt-4o-mini", "tool_name": "kb_search", "input_tokens": 900, "output_tokens": 200, "cost_usd": 2.50, "status": "ok"}'
+      ].join("\n");
+
+      var SAMPLE_FLEX_CSV = [
+        "session_id,action_type,credits_used,unit_cost_usd,outcome_status,crm_record_updated",
+        "af-sess-101,lookup_order,20,,abandoned,false",
+        "af-sess-101,lookup_order,20,,abandoned,false",
+        "af-sess-101,lookup_order,20,,abandoned,false",
+        "af-sess-101,lookup_order,20,,abandoned,false",
+        "af-sess-102,update_case,20,45.00,abandoned,false",
+        "af-sess-103,update_case,20,25.00,completed,true"
+      ].join("\n");
+
+      var SAMPLE_RESOLUTION_CSV = [
+        "conversation_id,billed_usd,vendor_status,customer_reopened_within_72h,human_escalated",
+        "conv-901,1.50,resolved,true,false",
+        "conv-902,1.50,resolved,false,true",
+        "conv-903,0.99,resolved,true,true",
+        "conv-904,0.99,resolved,false,false",
+        "conv-905,1.50,resolved,true,false"
+      ].join("\n");
+
+      function roundTo(num, decimals) {
+        var factor = Math.pow(10, decimals);
+        return Math.round((num + Number.EPSILON) * factor) / factor;
+      }
+
+      function validateParams(windowDays, auditFeeUsd) {
+        if (typeof windowDays !== "number" || !Number.isInteger(windowDays) || windowDays < 1) {
+          throw new Error("window_days must be an integer >= 1");
+        }
+        if (typeof auditFeeUsd !== "number" || !Number.isFinite(auditFeeUsd) || auditFeeUsd < 0) {
+          throw new Error("audit_fee_usd must be a finite number >= 0");
+        }
+      }
+
+      function isFrontierModel(model) {
+        var m = String(model || "").trim().toLowerCase();
+        for (var i = 0; i < FAST_MODEL_HINTS.length; i++) {
+          if (m.indexOf(FAST_MODEL_HINTS[i]) !== -1) {
+            return false;
+          }
+        }
+        for (var j = 0; j < FRONTIER_MODELS.length; j++) {
+          if (m.indexOf(FRONTIER_MODELS[j]) !== -1) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      function toFloat(val, fallback) {
+        if (fallback === undefined) fallback = 0.0;
+        if (val === null || val === undefined || val === "") return fallback;
+        if (typeof val === "boolean") return val ? 1.0 : 0.0;
+        var parsed = Number(val);
+        return Number.isFinite(parsed) ? parsed : fallback;
+      }
+
+      function toBool(val) {
+        if (typeof val === "boolean") return val;
+        var s = String(val === null || val === undefined ? "" : val).trim().toLowerCase();
+        return s === "1" || s === "true" || s === "yes" || s === "y";
+      }
+
+      function estimateSpanCost(row) {
+        if (row.cost_usd !== null && row.cost_usd !== undefined && row.cost_usd !== "") {
+          return toFloat(row.cost_usd);
+        }
+        var model = String(row.model === undefined || row.model === null ? "" : row.model).trim().toLowerCase();
+        var inTok = toFloat(row.input_tokens);
+        var outTok = toFloat(row.output_tokens);
+        var keys = Object.keys(MODEL_PRICING_PER_1M).sort(function (a, b) {
+          return b.length - a.length;
+        });
+        for (var i = 0; i < keys.length; i++) {
+          var key = keys[i];
+          if (model.indexOf(key) !== -1) {
+            var rates = MODEL_PRICING_PER_1M[key];
+            return (inTok / 1000000.0) * rates[0] + (outTok / 1000000.0) * rates[1];
+          }
+        }
+        return 0.0;
+      }
+
+      function parseCsvRfc4180(text) {
+        if (!text || text.trim() === "") {
+          throw new Error("CSV input is missing a header row");
+        }
+        var rows = [];
+        var currentRow = [];
+        var field = "";
+        var inQuotes = false;
+        var i = 0;
+        var len = text.length;
+
+        while (i < len) {
+          var ch = text[i];
+          if (inQuotes) {
+            if (ch === '"') {
+              if (i + 1 < len && text[i + 1] === '"') {
+                field += '"';
+                i += 2;
+                continue;
+              } else {
+                inQuotes = false;
+                i += 1;
+                continue;
+              }
+            } else {
+              field += ch;
+              i += 1;
+              continue;
+            }
+          } else {
+            if (ch === '"') {
+              inQuotes = true;
+              i += 1;
+              continue;
+            }
+            if (ch === ",") {
+              currentRow.push(field);
+              field = "";
+              i += 1;
+              continue;
+            }
+            if (ch === "\r") {
+              currentRow.push(field);
+              rows.push(currentRow);
+              currentRow = [];
+              field = "";
+              if (i + 1 < len && text[i + 1] === "\n") {
+                i += 2;
+              } else {
+                i += 1;
+              }
+              continue;
+            }
+            if (ch === "\n") {
+              currentRow.push(field);
+              rows.push(currentRow);
+              currentRow = [];
+              field = "";
+              i += 1;
+              continue;
+            }
+            field += ch;
+            i += 1;
+          }
+        }
+
+        if (field !== "" || currentRow.length > 0) {
+          currentRow.push(field);
+          rows.push(currentRow);
+        }
+
+        if (rows.length === 0 || (rows[0].length === 1 && rows[0][0] === "")) {
+          throw new Error("CSV input is missing a header row");
+        }
+
+        var headers = rows[0];
+        var records = [];
+        for (var r = 1; r < rows.length; r++) {
+          var rawRow = rows[r];
+          if (rawRow.length === 1 && rawRow[0] === "") {
+            continue;
+          }
+          var obj = {};
+          for (var c = 0; c < headers.length; c++) {
+            obj[headers[c]] = c < rawRow.length ? rawRow[c] : "";
+          }
+          records.push(obj);
+        }
+        return { fieldnames: headers, rows: records };
+      }
+
+      function buildSummary(opts) {
+        var scale = 365.0 / Math.max(1, opts.windowDays);
+        var annSpend = opts.totalSpend * scale;
+        var annRecov = opts.recoverable * scale;
+        var top = opts.offenders
+          .slice()
+          .sort(function (a, b) {
+            return b.waste_usd - a.waste_usd;
+          })
+          .slice(0, 10);
+
+        return {
+          source_format: opts.sourceFormat,
+          window_days: opts.windowDays,
+          audit_fee_usd: opts.auditFeeUsd,
+          total_records: opts.totalRecords,
+          total_sessions: opts.totalSessions,
+          total_spend_usd: roundTo(opts.totalSpend, 2),
+          recoverable_waste_usd: roundTo(opts.recoverable, 2),
+          annualized_spend_usd: roundTo(annSpend, 2),
+          annualized_recoverable_usd: roundTo(annRecov, 2),
+          passes_3x_fee_bar: annRecov > 0.0 && annRecov >= 3.0 * opts.auditFeeUsd,
+          breakdown: opts.breakdown,
+          top_offenders: top,
+          notes: opts.notes
+        };
+      }
+
+      function analyzeJsonlText(text, windowDays, auditFeeUsd) {
+        if (windowDays === undefined) windowDays = 7;
+        if (auditFeeUsd === undefined) auditFeeUsd = 999.0;
+        validateParams(windowDays, auditFeeUsd);
+
+        var traces = Object.create(null);
+        var traceOrder = [];
+        var totalRecords = 0;
+        var lines = String(text || "").split(/\r?\n/);
+
+        for (var i = 0; i < lines.length; i++) {
+          var line = lines[i].trim();
+          if (!line) continue;
+          var lineno = i + 1;
+          var row;
+          try {
+            row = JSON.parse(line);
+          } catch (err) {
+            throw new Error("Malformed JSON on line " + lineno + ": " + err.message);
+          }
+          if (row === null || Array.isArray(row) || typeof row !== "object") {
+            throw new Error("Expected JSON object on line " + lineno);
+          }
+          totalRecords += 1;
+          var traceId = String(row.trace_id || row.run_id || ("unknown-" + totalRecords));
+          var cloned = Object.assign({}, row, { _cost: estimateSpanCost(row) });
+          if (!Object.prototype.hasOwnProperty.call(traces, traceId)) {
+            traces[traceId] = [];
+            traceOrder.push(traceId);
+          }
+          traces[traceId].push(cloned);
+        }
+
+        var totalSpend = 0.0;
+        var retryLoopWaste = 0.0;
+        var failureTaxWaste = 0.0;
+        var modelOverprovisionWaste = 0.0;
+        var offenders = [];
+        var failedStatuses = { error: true, failed: true, timeout: true, escalated: true };
+
+        for (var t = 0; t < traceOrder.length; t++) {
+          var tid = traceOrder[t];
+          var spans = traces[tid];
+          var traceCost = 0.0;
+          var hasBadStatus = false;
+          var hasRecovered = false;
+          var toolCounts = Object.create(null);
+          var toolOrder = [];
+
+          for (var sIdx = 0; sIdx < spans.length; sIdx++) {
+            var s = spans[sIdx];
+            traceCost += s._cost;
+            var status = String(s.status === undefined || s.status === null ? "" : s.status).toLowerCase();
+            if (failedStatuses[status]) hasBadStatus = true;
+            var outcome = String(s.trace_outcome === undefined || s.trace_outcome === null ? "" : s.trace_outcome).toLowerCase();
+            if (outcome === "recovered") hasRecovered = true;
+
+            var tname = String(s.tool_name || "").trim();
+            if (tname) {
+              if (!Object.prototype.hasOwnProperty.call(toolCounts, tname)) {
+                toolCounts[tname] = [];
+                toolOrder.push(tname);
+              }
+              toolCounts[tname].push(s._cost);
+            }
+          }
+
+          totalSpend += traceCost;
+          var traceFailed = hasBadStatus && !hasRecovered;
+
+          var traceRetryWaste = 0.0;
+          var loopedTools = [];
+          for (var k = 0; k < toolOrder.length; k++) {
+            var toolName = toolOrder[k];
+            var costs = toolCounts[toolName];
+            if (costs.length > 2) {
+              for (var c = 2; c < costs.length; c++) {
+                traceRetryWaste += costs[c];
+              }
+              loopedTools.push(toolName + "x" + costs.length);
+            }
+          }
+
+          var traceFailWaste = 0.0;
+          var traceRoutingWaste = 0.0;
+          if (traceFailed) {
+            traceFailWaste = Math.max(0.0, traceCost - traceRetryWaste);
+          } else {
+            for (var rIdx = 0; rIdx < spans.length; rIdx++) {
+              var sp = spans[rIdx];
+              var model = String(sp.model === undefined || sp.model === null ? "" : sp.model).trim().toLowerCase();
+              var inTok = toFloat(sp.input_tokens);
+              var outTok = toFloat(sp.output_tokens);
+              var hasTool = Boolean(sp.tool_name);
+              if (isFrontierModel(model) && !hasTool && inTok <= 400 && outTok <= 120 && sp._cost > 0) {
+                traceRoutingWaste += sp._cost * FAST_MODEL_DISCOUNT;
+              }
+            }
+          }
+
+          retryLoopWaste += traceRetryWaste;
+          failureTaxWaste += traceFailWaste;
+          modelOverprovisionWaste += traceRoutingWaste;
+
+          var traceTotalWaste = traceRetryWaste + traceFailWaste + traceRoutingWaste;
+          if (traceTotalWaste > 0) {
+            var reasons = [];
+            if (traceRetryWaste > 0) reasons.push("retry_loops(" + loopedTools.join(",") + ")");
+            if (traceFailWaste > 0) reasons.push("failed_trace");
+            if (traceRoutingWaste > 0) reasons.push("frontier_model_on_trivial_span");
+            offenders.push({
+              id: tid,
+              spend_usd: roundTo(traceCost, 4),
+              waste_usd: roundTo(traceTotalWaste, 4),
+              spans: spans.length,
+              reasons: reasons
+            });
+          }
+        }
+
+        return buildSummary({
+          sourceFormat: "otel_langsmith_jsonl",
+          windowDays: windowDays,
+          auditFeeUsd: auditFeeUsd,
+          totalRecords: totalRecords,
+          totalSessions: traceOrder.length,
+          totalSpend: totalSpend,
+          recoverable: retryLoopWaste + failureTaxWaste + modelOverprovisionWaste,
+          breakdown: {
+            retry_loop_waste_usd: roundTo(retryLoopWaste, 2),
+            failed_trace_tax_usd: roundTo(failureTaxWaste, 2),
+            model_overprovisioning_usd: roundTo(modelOverprovisionWaste, 2)
+          },
+          offenders: offenders,
+          notes: [
+            "Retry loops counted strictly on 3rd+ repeated invocations of the same tool within a single trace.",
+            "No double-counting between retry-loop waste and failed-trace tax."
+          ]
+        });
+      }
+
+      function analyzeFlexCsvText(text, windowDays, auditFeeUsd) {
+        if (windowDays === undefined) windowDays = 7;
+        if (auditFeeUsd === undefined) auditFeeUsd = 999.0;
+        validateParams(windowDays, auditFeeUsd);
+
+        var parsed = parseCsvRfc4180(text);
+        var fields = {};
+        for (var h = 0; h < parsed.fieldnames.length; h++) {
+          fields[parsed.fieldnames[h]] = true;
+        }
+        if (!fields.action_type || (!fields.credits_used && !fields.unit_cost_usd)) {
+          throw new Error(
+            "Flex CSV missing required columns: requires 'action_type' and at least one of 'credits_used' or 'unit_cost_usd'"
+          );
+        }
+
+        var sessions = Object.create(null);
+        var sessionOrder = [];
+        var totalRecords = 0;
+
+        for (var i = 0; i < parsed.rows.length; i++) {
+          var row = parsed.rows[i];
+          totalRecords += 1;
+          var sid = String(row.session_id || ("session-" + totalRecords));
+          var cost = toFloat(row.unit_cost_usd);
+          if (cost === 0.0 && row.credits_used) {
+            cost = toFloat(row.credits_used) * 0.005;
+          }
+          var cloned = Object.assign({}, row, { _cost: cost });
+          if (!Object.prototype.hasOwnProperty.call(sessions, sid)) {
+            sessions[sid] = [];
+            sessionOrder.push(sid);
+          }
+          sessions[sid].push(cloned);
+        }
+
+        var totalSpend = 0.0;
+        var redundantActionWaste = 0.0;
+        var noCrmImpactWaste = 0.0;
+        var offenders = [];
+        var failStates = { abandoned: true, failed: true, escalated: true };
+
+        for (var s = 0; s < sessionOrder.length; s++) {
+          var sessionId = sessionOrder[s];
+          var rows = sessions[sessionId];
+          var sCost = 0.0;
+          var actionCounts = Object.create(null);
+          var actionOrder = [];
+
+          for (var r = 0; r < rows.length; r++) {
+            var item = rows[r];
+            sCost += item._cost;
+            var atype = String(item.action_type || "unknown").trim();
+            if (!Object.prototype.hasOwnProperty.call(actionCounts, atype)) {
+              actionCounts[atype] = [];
+              actionOrder.push(atype);
+            }
+            actionCounts[atype].push(item._cost);
+          }
+          totalSpend += sCost;
+
+          var sRedundant = 0.0;
+          for (var a = 0; a < actionOrder.length; a++) {
+            var costs = actionCounts[actionOrder[a]];
+            if (costs.length > 2) {
+              for (var c = 2; c < costs.length; c++) {
+                sRedundant += costs[c];
+              }
+            }
+          }
+
+          var crmUpdated = rows.some(function (x) {
+            return toBool(x.crm_record_updated);
+          });
+          var failed = rows.every(function (x) {
+            return Boolean(failStates[String(x.outcome_status || "").toLowerCase()]);
+          });
+
+          var sNoImpact = 0.0;
+          if (!crmUpdated && failed) {
+            sNoImpact = Math.max(0.0, sCost - sRedundant);
+          }
+
+          redundantActionWaste += sRedundant;
+          noCrmImpactWaste += sNoImpact;
+          var sWaste = sRedundant + sNoImpact;
+          if (sWaste > 0) {
+            var reasons = [];
+            if (sRedundant > 0) reasons.push("redundant_flex_actions");
+            if (sNoImpact > 0) reasons.push("abandoned_no_crm_update");
+            offenders.push({
+              id: sessionId,
+              spend_usd: roundTo(sCost, 4),
+              waste_usd: roundTo(sWaste, 4),
+              actions: rows.length,
+              reasons: reasons
+            });
+          }
+        }
+
+        return buildSummary({
+          sourceFormat: "salesforce_flex_credits_csv",
+          windowDays: windowDays,
+          auditFeeUsd: auditFeeUsd,
+          totalRecords: totalRecords,
+          totalSessions: sessionOrder.length,
+          totalSpend: totalSpend,
+          recoverable: redundantActionWaste + noCrmImpactWaste,
+          breakdown: {
+            redundant_action_loops_usd: roundTo(redundantActionWaste, 2),
+            abandoned_no_crm_impact_usd: roundTo(noCrmImpactWaste, 2)
+          },
+          offenders: offenders,
+          notes: [
+            "Defaults to $0.005/Flex Credit ($0.10 per 20-credit standard action) when unit_cost_usd is omitted.",
+            "Flags sessions with 3+ repeated identical action_types or zero CRM record updates + abandoned/escalated status."
+          ]
+        });
+      }
+
+      function analyzeResolutionCsvText(text, windowDays, auditFeeUsd) {
+        if (windowDays === undefined) windowDays = 7;
+        if (auditFeeUsd === undefined) auditFeeUsd = 999.0;
+        validateParams(windowDays, auditFeeUsd);
+
+        var parsed = parseCsvRfc4180(text);
+        if (parsed.fieldnames.indexOf("billed_usd") === -1) {
+          throw new Error("Resolution CSV missing required column: 'billed_usd'");
+        }
+
+        var totalRecords = 0;
+        var totalSpend = 0.0;
+        var reopenedWaste = 0.0;
+        var escalatedWaste = 0.0;
+        var offenders = [];
+
+        for (var i = 0; i < parsed.rows.length; i++) {
+          var row = parsed.rows[i];
+          totalRecords += 1;
+          var cid = String(row.conversation_id || ("conv-" + totalRecords));
+          var billed = toFloat(row.billed_usd);
+          totalSpend += billed;
+          if (billed <= 0) continue;
+
+          var reopened = toBool(row.customer_reopened_within_72h);
+          var escalated = toBool(row.human_escalated);
+          var reasons = [];
+          var waste = 0.0;
+          if (reopened) {
+            reopenedWaste += billed;
+            waste = billed;
+            reasons.push("reopened_within_72h");
+          } else if (escalated) {
+            escalatedWaste += billed;
+            waste = billed;
+            reasons.push("billed_despite_human_escalation");
+          }
+
+          if (waste > 0) {
+            offenders.push({
+              id: cid,
+              spend_usd: roundTo(billed, 2),
+              waste_usd: roundTo(waste, 2),
+              reasons: reasons
+            });
+          }
+        }
+
+        return buildSummary({
+          sourceFormat: "outcome_resolution_csv",
+          windowDays: windowDays,
+          auditFeeUsd: auditFeeUsd,
+          totalRecords: totalRecords,
+          totalSessions: totalRecords,
+          totalSpend: totalSpend,
+          recoverable: reopenedWaste + escalatedWaste,
+          breakdown: {
+            false_positive_reopened_72h_usd: roundTo(reopenedWaste, 2),
+            billed_after_human_escalation_usd: roundTo(escalatedWaste, 2)
+          },
+          offenders: offenders,
+          notes: [
+            "Reconciles vendor-declared automated resolutions (e.g., Intercom Fin $0.99, Zendesk $1.50) against 72h reopen and human-escalation logs."
+          ]
+        });
+      }
+
+      function fmtMoney(n, decimals) {
+        if (decimals === undefined) decimals = 2;
+        return "$" + Number(n).toLocaleString("en-US", {
+          minimumFractionDigits: decimals,
+          maximumFractionDigits: decimals
+        });
+      }
+
+      function renderMarkdown(s, label) {
+        var lbl = label ? " (" + label + ")" : "";
+        var wastePct = s.total_spend_usd > 0 ? (s.recoverable_waste_usd / s.total_spend_usd) * 100.0 : 0.0;
+        var guaranteeStatus = s.passes_3x_fee_bar ? "PASS (>= 3x fee)" : "BELOW 3x FEE (Refund Eligible)";
+        var lines = [
+          "# Norynta AI — Agent Action-Inflation & Failure-Tax Audit" + lbl,
+          "",
+          "- **Source Format:** `" + s.source_format + "`",
+          "- **Sample Window:** " + s.window_days + " days (" + s.total_records.toLocaleString("en-US") + " records across " + s.total_sessions.toLocaleString("en-US") + " traces/sessions)",
+          "- **Observed Window Spend:** " + fmtMoney(s.total_spend_usd, 2),
+          "- **Verifiable Recoverable Waste (Window):** " + fmtMoney(s.recoverable_waste_usd, 2) + " (" + wastePct.toFixed(1) + "%)",
+          "- **Annualized Spend Run-Rate:** " + fmtMoney(s.annualized_spend_usd, 2) + "/yr",
+          "- **Annualized Recoverable Waste:** **" + fmtMoney(s.annualized_recoverable_usd, 2) + "/yr**",
+          "- **Norynta 3x Fee Guarantee Check (Fee: " + fmtMoney(s.audit_fee_usd, 0) + "):** **" + guaranteeStatus + "**",
+          "",
+          "## Waste Breakdown (Sample Window)",
+          "| Category | Recoverable Waste (USD) |",
+          "|---|---:|"
+        ];
+        Object.keys(s.breakdown).forEach(function (k) {
+          lines.push("| `" + k + "` | " + fmtMoney(s.breakdown[k], 2) + " |");
+        });
+        lines.push(
+          "",
+          "## Top Offending Traces / Sessions (Evidence Log)",
+          "| ID | Spend (USD) | Flagged Waste (USD) | Reasons |",
+          "|---|---:|---:|---|"
+        );
+        s.top_offenders.forEach(function (o) {
+          lines.push("| `" + o.id + "` | " + fmtMoney(o.spend_usd, 4) + " | " + fmtMoney(o.waste_usd, 4) + " | " + o.reasons.join(", ") + " |");
+        });
+        lines.push("", "## Methodology Notes");
+        s.notes.forEach(function (n) {
+          lines.push("- " + n);
+        });
+        lines.push(
+          "",
+          "> " + ZERO_LIABILITY_DISCLAIMER,
+          "",
+          "## Next Steps",
+          "- **Guardrails & MCP Pre-Audit:** Scan tool manifests at " + CTA_MCPGATE_URL + " ($49 Pro Pass / $149/mo Team Guard).",
+          "- **Full 48-Hour Deterministic Audit:** " + CTA_AUDIT_OFFER + " — reply or visit " + CTA_MCPGATE_URL + "."
+        );
+        return lines.join("\n") + "\n";
+      }
+
+      root.AgentCostAudit = {
+        ZERO_LIABILITY_DISCLAIMER: ZERO_LIABILITY_DISCLAIMER,
+        CTA_MCPGATE_URL: CTA_MCPGATE_URL,
+        CTA_AUDIT_OFFER: CTA_AUDIT_OFFER,
+        SAMPLE_JSONL: SAMPLE_JSONL,
+        SAMPLE_FLEX_CSV: SAMPLE_FLEX_CSV,
+        SAMPLE_RESOLUTION_CSV: SAMPLE_RESOLUTION_CSV,
+        parseCsvRfc4180: parseCsvRfc4180,
+        analyzeJsonlText: analyzeJsonlText,
+        analyzeFlexCsvText: analyzeFlexCsvText,
+        analyzeResolutionCsvText: analyzeResolutionCsvText,
+        renderMarkdown: renderMarkdown
+      };
+
+      if (typeof document !== "undefined") {
+        var formatEl = document.getElementById("format-select");
+        var windowEl = document.getElementById("window-days");
+        var feeEl = document.getElementById("audit-fee");
+        var labelEl = document.getElementById("report-label");
+        var inputEl = document.getElementById("trace-input");
+        var errorEl = document.getElementById("error-banner");
+        var dropZone = document.getElementById("drop-zone");
+        var fileInput = document.getElementById("file-input");
+        var lastSummary = null;
+
+        document.getElementById("disclaimer-box").textContent = ZERO_LIABILITY_DISCLAIMER;
+
+        function runCurrentAudit() {
+          errorEl.classList.remove("visible");
+          errorEl.textContent = "";
+          var fmt = formatEl.value;
+          var wDays = parseInt(windowEl.value, 10);
+          var fee = parseFloat(feeEl.value);
+          var text = inputEl.value;
+          var t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
+          try {
+            var summary;
+            if (fmt === "jsonl") {
+              summary = analyzeJsonlText(text, wDays, fee);
+            } else if (fmt === "flex_csv") {
+              summary = analyzeFlexCsvText(text, wDays, fee);
+            } else {
+              summary = analyzeResolutionCsvText(text, wDays, fee);
+            }
+            var dt = (typeof performance !== "undefined" ? performance.now() : Date.now()) - t0;
+            lastSummary = summary;
+            renderSummaryToDom(summary, dt);
+          } catch (err) {
+            errorEl.textContent = "Audit error: " + err.message;
+            errorEl.classList.add("visible");
+          }
+        }
+
+        function renderSummaryToDom(s, elapsedMs) {
+          var wastePct = s.total_spend_usd > 0 ? (s.recoverable_waste_usd / s.total_spend_usd) * 100.0 : 0.0;
+          document.getElementById("kpi-spend").textContent = fmtMoney(s.total_spend_usd, 2);
+          document.getElementById("kpi-records").textContent = s.total_records + " records · " + s.total_sessions + " sessions";
+          document.getElementById("kpi-waste").textContent = fmtMoney(s.recoverable_waste_usd, 2);
+          document.getElementById("kpi-waste-pct").textContent = wastePct.toFixed(1) + "% of window spend";
+          document.getElementById("kpi-annual").textContent = fmtMoney(s.annualized_recoverable_usd, 2) + "/yr";
+          document.getElementById("meta-format").textContent = s.source_format;
+          document.getElementById("exec-time").textContent = "Computed in " + elapsedMs.toFixed(2) + " ms";
+
+          var badge = document.getElementById("kpi-badge");
+          if (s.passes_3x_fee_bar) {
+            badge.textContent = "PASS (>= 3x fee)";
+            badge.className = "badge badge-pass";
+          } else {
+            badge.textContent = "BELOW 3x FEE (Refund Eligible)";
+            badge.className = "badge badge-fail";
+          }
+
+          if (s.source_format === "otel_langsmith_jsonl") {
+            document.getElementById("kpi-cat1-label").textContent = "Retry-Loop Waste";
+            document.getElementById("kpi-cat1").textContent = fmtMoney(s.breakdown.retry_loop_waste_usd, 2);
+            document.getElementById("kpi-cat2-label").textContent = "Failed-Trace Tax";
+            document.getElementById("kpi-cat2").textContent = fmtMoney(s.breakdown.failed_trace_tax_usd, 2);
+            document.getElementById("kpi-cat3-label").textContent = "Model Over-Provisioning";
+            document.getElementById("kpi-cat3").textContent = fmtMoney(s.breakdown.model_overprovisioning_usd, 2);
+          } else if (s.source_format === "salesforce_flex_credits_csv") {
+            document.getElementById("kpi-cat1-label").textContent = "Redundant Actions";
+            document.getElementById("kpi-cat1").textContent = fmtMoney(s.breakdown.redundant_action_loops_usd, 2);
+            document.getElementById("kpi-cat2-label").textContent = "No-CRM-Impact Waste";
+            document.getElementById("kpi-cat2").textContent = fmtMoney(s.breakdown.abandoned_no_crm_impact_usd, 2);
+            document.getElementById("kpi-cat3-label").textContent = "Model Over-Provisioning";
+            document.getElementById("kpi-cat3").textContent = "N/A";
+          } else {
+            document.getElementById("kpi-cat1-label").textContent = "Reopened <72h";
+            document.getElementById("kpi-cat1").textContent = fmtMoney(s.breakdown.false_positive_reopened_72h_usd, 2);
+            document.getElementById("kpi-cat2-label").textContent = "Escalated to Human";
+            document.getElementById("kpi-cat2").textContent = fmtMoney(s.breakdown.billed_after_human_escalation_usd, 2);
+            document.getElementById("kpi-cat3-label").textContent = "Model Over-Provisioning";
+            document.getElementById("kpi-cat3").textContent = "N/A";
+          }
+
+          var breakdownBody = document.getElementById("breakdown-body");
+          breakdownBody.innerHTML = "";
+          Object.keys(s.breakdown).forEach(function (k) {
+            var tr = document.createElement("tr");
+            var tdK = document.createElement("td");
+            var codeEl = document.createElement("code");
+            codeEl.textContent = k;
+            tdK.appendChild(codeEl);
+            var tdV = document.createElement("td");
+            tdV.className = "num";
+            tdV.textContent = fmtMoney(s.breakdown[k], 2);
+            tr.appendChild(tdK);
+            tr.appendChild(tdV);
+            breakdownBody.appendChild(tr);
+          });
+
+          var offendersBody = document.getElementById("offenders-body");
+          offendersBody.innerHTML = "";
+          if (s.top_offenders.length === 0) {
+            var emptyTr = document.createElement("tr");
+            var emptyTd = document.createElement("td");
+            emptyTd.colSpan = 4;
+            emptyTd.textContent = "No offending traces/sessions flagged in this window.";
+            emptyTr.appendChild(emptyTd);
+            offendersBody.appendChild(emptyTr);
+          } else {
+            s.top_offenders.forEach(function (o) {
+              var tr = document.createElement("tr");
+              var tdId = document.createElement("td");
+              var codeId = document.createElement("code");
+              codeId.textContent = o.id;
+              tdId.appendChild(codeId);
+              var tdSp = document.createElement("td");
+              tdSp.className = "num";
+              tdSp.textContent = fmtMoney(o.spend_usd, 4);
+              var tdWa = document.createElement("td");
+              tdWa.className = "num";
+              tdWa.textContent = fmtMoney(o.waste_usd, 4);
+              var tdRe = document.createElement("td");
+              tdRe.textContent = o.reasons.join(", ");
+              tr.appendChild(tdId);
+              tr.appendChild(tdSp);
+              tr.appendChild(tdWa);
+              tr.appendChild(tdRe);
+              offendersBody.appendChild(tr);
+            });
+          }
+        }
+
+        function triggerDownload(filename, content, mime) {
+          var blob = new Blob([content], { type: mime });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement("a");
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        }
+
+        function handleFile(file) {
+          if (!file) return;
+          var reader = new FileReader();
+          reader.onload = function (ev) {
+            var text = String(ev.target.result || "");
+            inputEl.value = text;
+            var lower = file.name.toLowerCase();
+            if (lower.endsWith(".csv")) {
+              if (text.indexOf("billed_usd") !== -1) {
+                formatEl.value = "resolution_csv";
+              } else {
+                formatEl.value = "flex_csv";
+              }
+            } else if (lower.endsWith(".jsonl")) {
+              formatEl.value = "jsonl";
+            }
+            runCurrentAudit();
+          };
+          reader.readAsText(file, "utf-8");
+        }
+
+        document.getElementById("btn-sample-jsonl").addEventListener("click", function () {
+          formatEl.value = "jsonl";
+          inputEl.value = SAMPLE_JSONL;
+          runCurrentAudit();
+        });
+        document.getElementById("btn-sample-flex").addEventListener("click", function () {
+          formatEl.value = "flex_csv";
+          inputEl.value = SAMPLE_FLEX_CSV;
+          runCurrentAudit();
+        });
+        document.getElementById("btn-sample-resolution").addEventListener("click", function () {
+          formatEl.value = "resolution_csv";
+          inputEl.value = SAMPLE_RESOLUTION_CSV;
+          runCurrentAudit();
+        });
+        document.getElementById("btn-run-audit").addEventListener("click", runCurrentAudit);
+        formatEl.addEventListener("change", runCurrentAudit);
+
+        document.getElementById("btn-download-md").addEventListener("click", function () {
+          runCurrentAudit();
+          if (lastSummary) {
+            triggerDownload("agent-cost-audit-report.md", renderMarkdown(lastSummary, labelEl.value), "text/markdown;charset=utf-8");
+          }
+        });
+        document.getElementById("btn-download-json").addEventListener("click", function () {
+          runCurrentAudit();
+          if (lastSummary) {
+            triggerDownload("agent-cost-audit-report.json", JSON.stringify(lastSummary, null, 2) + "\n", "application/json;charset=utf-8");
+          }
+        });
+
+        fileInput.addEventListener("change", function (ev) {
+          if (ev.target.files && ev.target.files[0]) {
+            handleFile(ev.target.files[0]);
+          }
+        });
+        dropZone.addEventListener("dragover", function (ev) {
+          ev.preventDefault();
+          dropZone.classList.add("drag-over");
+        });
+        dropZone.addEventListener("dragleave", function () {
+          dropZone.classList.remove("drag-over");
+        });
+        dropZone.addEventListener("drop", function (ev) {
+          ev.preventDefault();
+          dropZone.classList.remove("drag-over");
+          if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0]) {
+            handleFile(ev.dataTransfer.files[0]);
+          }
+        });
+
+        // Preload 60-second synthetic OTel demo on initial load
+        formatEl.value = "jsonl";
+        inputEl.value = SAMPLE_JSONL;
+        runCurrentAudit();
+      }
+    })(typeof globalThis !== "undefined" ? globalThis : window);
+  </script>
+</body>
+</html>

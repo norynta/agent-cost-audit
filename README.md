@@ -1,0 +1,69 @@
+# Norynta AI — `agent-cost-audit`
+
+Zero-dependency Python 3.9+ stdlib-only CLI, GitHub Action, and self-contained browser demo for auditing AI agent **action inflation**, **retry loops**, **failed-trace tax**, **model over-provisioning**, and **false-positive resolution billing**.
+
+## Supported Formats
+
+1. **OTel / LangSmith JSONL (`jsonl`)** — flags 3rd+ repeated calls of the same `tool_name` per trace, failed/timed-out/escalated traces (without double-counting retry loops), and frontier-model over-provisioning on trivial spans (`<= 400` input tokens, `<= 120` output tokens, no tool call).
+2. **Salesforce Agentforce Flex Credit CSV (`flex_csv`)** — defaults to `$0.005/credit` (`$0.10` per 20-credit action) when `unit_cost_usd` is omitted; flags 3rd+ identical `action_type` loops and abandoned/failed/escalated sessions with zero CRM record updates.
+3. **Intercom Fin / Zendesk Resolution CSV (`resolution_csv`)** — reconciles `billed_usd` against `customer_reopened_within_72h` and `human_escalated` flags without double-counting rows with both flags set.
+
+## Quickstart (Zero Dependencies)
+
+Run the bundled 60-second synthetic demo from anywhere inside this directory (no `pip install` required):
+
+```bash
+python3 -m agent_cost_audit demo
+```
+
+Analyze your own trace or billing export:
+
+```bash
+python3 -m agent_cost_audit sample_data/synthetic_otel_7d.jsonl --format jsonl --window-days 7
+python3 -m agent_cost_audit audit path/to/flex_credits.csv --format flex_csv --window-days 7 --json
+python3 analyze_traces.py path/to/resolutions.csv --format resolution_csv --out-md report.md --out-json report.json
+```
+
+Or install locally as an editable CLI (`agent-cost-audit`):
+
+```bash
+pip install --no-build-isolation -e .
+agent-cost-audit demo
+```
+
+## GitHub Action Usage
+
+Use the bundled composite action (`action.yml`) in any repository:
+
+```yaml
+- uses: actions/checkout@v4
+- uses: actions/setup-python@v5
+  with:
+    python-version: "3.11"
+- uses: ./
+  with:
+    trace-file: sample_data/synthetic_otel_7d.jsonl
+    format: jsonl
+    window-days: "7"
+    audit-fee: "999"
+```
+
+See `.github/workflows/agent-cost-audit.yml` for a complete CI workflow that auto-detects both standalone and monorepo (`work/agent-cost-audit/`) layouts.
+
+## Static Browser Demo
+
+Open `index.html` directly in any browser (or serve locally with `python3 -m http.server`). It runs 100% locally in vanilla JavaScript with zero external network calls or CDN scripts and matches the Python engine across all three formats.
+
+## Run Tests
+
+```bash
+python3 -m unittest -v test_analyze_traces.py
+python3 -m unittest discover -s tests -p "test_*.py" -v
+```
+
+## Next Steps
+
+- **Pre-Audit MCP & Tool Guardrails:** Scan tool manifests in 10 seconds at [https://mcpgate.norynta.com](https://mcpgate.norynta.com) (`$49` Pro Pass / `$149/mo` Team Guard).
+- **48-Hour Deterministic Trace Audit:** `$999` flat fee with a **3x Fee Guarantee** (if we do not identify at least `$3,000/yr` in verifiable recoverable waste, 100% refund). Visit [https://mcpgate.norynta.com](https://mcpgate.norynta.com).
+
+> DISCLAIMER: Informational technical cost & reliability audit only. Not formal SOC 2, ISO 42001, AIUC-1 certification, legal, or accounting advice. All savings estimates are derived strictly from the submitted sample window and should be verified against your billing ledger before vendor dispute or config changes.

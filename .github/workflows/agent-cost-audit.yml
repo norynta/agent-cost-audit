@@ -1,0 +1,51 @@
+name: Agent Cost Audit
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  audit-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Resolve package root and run test suite
+        run: |
+          set -euo pipefail
+          if [ -f work/agent-cost-audit/pyproject.toml ]; then
+            ROOT="work/agent-cost-audit"
+          else
+            ROOT="."
+          fi
+          echo "PACKAGE_ROOT=$ROOT" >> "$GITHUB_ENV"
+          cd "$ROOT"
+          python3 -m unittest -v test_analyze_traces.py
+          python3 -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Run 60-second demo trace audit
+        run: |
+          set -euo pipefail
+          PYTHONPATH="${PACKAGE_ROOT}${PYTHONPATH:+:$PYTHONPATH}" \
+            python3 -m agent_cost_audit demo \
+            --out-md agent-cost-audit-report.md \
+            --out-json agent-cost-audit-report.json
+          cat agent-cost-audit-report.md
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            cat agent-cost-audit-report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload audit report artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-cost-audit-report
+          path: |
+            agent-cost-audit-report.md
+            agent-cost-audit-report.json

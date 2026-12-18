@@ -1,0 +1,138 @@
+name: "Norynta AI — Agent Cost & Failure-Tax Audit"
+description: "Zero-dependency deterministic 60-second audit for OTel/LangSmith JSONL, Salesforce Agentforce Flex Credit CSV, and Intercom/Zendesk Resolution CSV."
+branding:
+  icon: "activity"
+  color: "green"
+
+inputs:
+  trace-file:
+    description: "Path to JSONL or CSV trace/billing export (leave empty to run bundled 60-second synthetic demo)"
+    required: false
+    default: "sample_data/synthetic_otel_7d.jsonl"
+  format:
+    description: "Input format: jsonl, flex_csv, or resolution_csv"
+    required: false
+    default: "jsonl"
+  window-days:
+    description: "Number of days represented in the input file"
+    required: false
+    default: "7"
+  audit-fee:
+    description: "Audit fee in USD for the 3x fee guarantee check"
+    required: false
+    default: "999"
+  label:
+    description: "Optional report label"
+    required: false
+    default: "60-SECOND AGENT COST AUDIT"
+  output-md:
+    description: "Output path for Markdown report (leave empty to skip writing file)"
+    required: false
+    default: "agent-cost-audit-report.md"
+  output-json:
+    description: "Output path for JSON summary (leave empty to skip writing file)"
+    required: false
+    default: "agent-cost-audit-report.json"
+
+outputs:
+  total-spend-usd:
+    description: "Observed spend in USD over the sample window"
+    value: ${{ steps.audit.outputs.total-spend-usd }}
+  recoverable-waste-usd:
+    description: "Recoverable waste in USD over the sample window"
+    value: ${{ steps.audit.outputs.recoverable-waste-usd }}
+  annualized-recoverable-usd:
+    description: "Annualized recoverable waste in USD/yr"
+    value: ${{ steps.audit.outputs.annualized-recoverable-usd }}
+  passes-3x-fee-bar:
+    description: "Whether annualized recoverable waste meets >= 3x audit fee (true/false)"
+    value: ${{ steps.audit.outputs.passes-3x-fee-bar }}
+  report-md:
+    description: "Path to generated Markdown report (empty if output-md is empty)"
+    value: ${{ steps.audit.outputs.report-md }}
+  report-json:
+    description: "Path to generated JSON summary (empty if output-json is empty)"
+    value: ${{ steps.audit.outputs.report-json }}
+
+runs:
+  using: "composite"
+  steps:
+    - id: audit
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        INPUT_TRACE_FILE: ${{ inputs.trace-file }}
+        INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_WINDOW_DAYS: ${{ inputs.window-days }}
+        INPUT_AUDIT_FEE: ${{ inputs.audit-fee }}
+        INPUT_LABEL: ${{ inputs.label }}
+        INPUT_OUT_MD: ${{ inputs.output-md }}
+        INPUT_OUT_JSON: ${{ inputs.output-json }}
+      run: |
+        set -euo pipefail
+        export PYTHONPATH="${ACTION_PATH}${PYTHONPATH:+:$PYTHONPATH}"
+
+        TMP_DIR=""
+        cleanup() {
+          if [ -n "${TMP_DIR}" ] && [ -d "${TMP_DIR}" ]; then
+            rm -rf "${TMP_DIR}"
+          fi
+        }
+        trap cleanup EXIT
+
+        if [ -n "${INPUT_OUT_JSON}" ]; then
+          JSON_TARGET="${INPUT_OUT_JSON}"
+        else
+          TMP_DIR="$(mktemp -d)"
+          JSON_TARGET="${TMP_DIR}/summary.json"
+        fi
+
+        CMD=(python3 -m agent_cost_audit)
+        if [ -z "${INPUT_TRACE_FILE}" ]; then
+          CMD+=(demo)
+        elif [ "${INPUT_TRACE_FILE}" = "sample_data/synthetic_otel_7d.jsonl" ] && [ ! -f "${INPUT_TRACE_FILE}" ]; then
+          if [ -f "${ACTION_PATH}/sample_data/synthetic_otel_7d.jsonl" ]; then
+            CMD+=("${ACTION_PATH}/sample_data/synthetic_otel_7d.jsonl" --format "${INPUT_FORMAT}")
+          else
+            CMD+=(demo)
+          fi
+        else
+          if [ ! -f "${INPUT_TRACE_FILE}" ]; then
+            echo "error: trace-file not found: ${INPUT_TRACE_FILE}" >&2
+            exit 1
+          fi
+          CMD+=("${INPUT_TRACE_FILE}" --format "${INPUT_FORMAT}")
+        fi
+
+        CMD+=(--window-days "${INPUT_WINDOW_DAYS}" --audit-fee "${INPUT_AUDIT_FEE}" --label "${INPUT_LABEL}" --out-json "${JSON_TARGET}")
+
+        if [ -n "${INPUT_OUT_MD}" ]; then
+          CMD+=(--out-md "${INPUT_OUT_MD}")
+          "${CMD[@]}"
+          MD_CONTENT="$(cat "${INPUT_OUT_MD}")"
+        else
+          MD_CONTENT="$("${CMD[@]}")"
+          printf '%s\n' "${MD_CONTENT}"
+        fi
+
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          printf '%s\n' "${MD_CONTENT}" >> "${GITHUB_STEP_SUMMARY}"
+        fi
+
+        if [ -n "${GITHUB_OUTPUT:-}" ]; then
+          python3 - "${JSON_TARGET}" "${INPUT_OUT_MD}" "${INPUT_OUT_JSON}" >> "${GITHUB_OUTPUT}" <<'PYEOF'
+        import json
+        import sys
+        from pathlib import Path
+
+        summary = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+        out_md = sys.argv[2]
+        out_json = sys.argv[3]
+        print(f"total-spend-usd={summary['total_spend_usd']}")
+        print(f"recoverable-waste-usd={summary['recoverable_waste_usd']}")
+        print(f"annualized-recoverable-usd={summary['annualized_recoverable_usd']}")
+        print(f"passes-3x-fee-bar={'true' if summary['passes_3x_fee_bar'] else 'false'}")
+        print(f"report-md={out_md}")
+        print(f"report-json={out_json}")
+        PYEOF
+        fi

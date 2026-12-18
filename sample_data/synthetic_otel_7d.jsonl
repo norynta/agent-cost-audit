@@ -1,0 +1,7 @@
+{"trace_id": "syn-trace-001", "model": "claude-opus-4", "tool_name": "crm_lookup", "input_tokens": 1800, "output_tokens": 350, "cost_usd": 12.50, "status": "ok"}
+{"trace_id": "syn-trace-001", "model": "claude-opus-4", "tool_name": "crm_lookup", "input_tokens": 2100, "output_tokens": 400, "cost_usd": 14.00, "status": "ok"}
+{"trace_id": "syn-trace-001", "model": "claude-opus-4", "tool_name": "crm_lookup", "input_tokens": 2400, "output_tokens": 450, "cost_usd": 16.00, "status": "ok"}
+{"trace_id": "syn-trace-001", "model": "claude-opus-4", "tool_name": "crm_lookup", "input_tokens": 2700, "output_tokens": 500, "cost_usd": 18.00, "status": "ok"}
+{"trace_id": "syn-trace-002", "model": "gpt-5", "tool_name": "invoice_fetch", "input_tokens": 4000, "output_tokens": 900, "cost_usd": 35.00, "status": "timeout"}
+{"trace_id": "syn-trace-003", "model": "claude-opus-4", "tool_name": "", "input_tokens": 220, "output_tokens": 40, "cost_usd": 15.00, "status": "ok"}
+{"trace_id": "syn-trace-004", "model": "gpt-4o-mini", "tool_name": "kb_search", "input_tokens": 900, "output_tokens": 200, "cost_usd": 2.50, "status": "ok"}

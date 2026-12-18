@@ -1,0 +1,632 @@
+"""
+Norynta AI — Deterministic Agent Action-Inflation & Failure-Tax Analyzer.
+Supports:
+  1. OTel / LangSmith JSONL traces (jsonl)
+  2. Salesforce Agentforce Flex Credit CSV (flex_csv)
+  3. Intercom Fin / Zendesk Resolution CSV (resolution_csv)
+
+Zero external dependencies (Python 3.9+ stdlib only). Ready for norynta-box1.
+"""
+
+from __future__ import annotations
+
+import csv
+import importlib.resources
+import io
+import json
+import math
+from collections import defaultdict
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+__version__ = "0.1.0"
+
+ZERO_LIABILITY_DISCLAIMER = (
+    "DISCLAIMER: Informational technical cost & reliability audit only. "
+    "Not formal SOC 2, ISO 42001, AIUC-1 certification, legal, or accounting advice. "
+    "All savings estimates are derived strictly from the submitted sample window and "
+    "should be verified against your billing ledger before vendor dispute or config changes."
+)
+
+CTA_MCPGATE_URL = "https://mcpgate.norynta.com"
+CTA_AUDIT_OFFER = (
+    "$999 48-hour deterministic trace audit "
+    "(3x fee guarantee: <$3,000/yr recoverable waste found = 100% refund)"
+)
+
+# Conservative list pricing ($ per 1M tokens) used only when input records omit cost_usd.
+MODEL_PRICING_PER_1M: dict[str, tuple[float, float]] = {
+    "gpt-5": (5.00, 15.00),
+    "gpt-4o": (2.50, 10.00),
+    "o3": (10.00, 40.00),
+    "claude-opus-4": (15.00, 75.00),
+    "claude-sonnet-4": (3.00, 15.00),
+    "gemini-2.5-pro": (1.25, 10.00),
+    "gpt-4o-mini": (0.15, 0.60),
+    "claude-haiku-4": (0.80, 4.00),
+    "gemini-2.5-flash": (0.15, 0.60),
+}
+
+FRONTIER_MODELS = {"gpt-5", "gpt-4o", "o3", "claude-opus-4", "claude-sonnet-4", "gemini-2.5-pro"}
+FAST_MODEL_HINTS = ("mini", "flash", "haiku", "nano", "lite")
+FAST_MODEL_DISCOUNT = 0.80  # Conservative 80% cost reduction when routing trivial spans to mini/flash
+
+
+def _validate_params(window_days: int, audit_fee_usd: float) -> None:
+    if isinstance(window_days, bool) or not isinstance(window_days, int) or window_days < 1:
+        raise ValueError("window_days must be an integer >= 1")
+    if isinstance(audit_fee_usd, bool) or math.isnan(audit_fee_usd) or math.isinf(audit_fee_usd) or audit_fee_usd < 0:
+        raise ValueError("audit_fee_usd must be a finite number >= 0")
+
+
+def _read_utf8_text(path: Path) -> str:
+    try:
+        return Path(path).read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"Input file is not valid UTF-8: {path}") from exc
+
+
+def get_sample_trace_path() -> Path:
+    """Return path to bundled synthetic_otel_7d.jsonl sample trace."""
+    try:
+        resource = importlib.resources.files("agent_cost_audit").joinpath("data/synthetic_otel_7d.jsonl")
+        candidate = Path(str(resource))
+        if candidate.is_file():
+            return candidate
+    except Exception:
+        pass
+    return Path(__file__).resolve().parent / "data" / "synthetic_otel_7d.jsonl"
+
+
+def _is_frontier_model(model: str) -> bool:
+    m = model.strip().lower()
+    if any(h in m for h in FAST_MODEL_HINTS):
+        return False
+    return any(fm in m for fm in FRONTIER_MODELS)
+
+
+def _to_float(val: Any, default: float = 0.0) -> float:
+    if val is None or val == "":
+        return default
+    try:
+        return float(val)
+    except (TypeError, ValueError):
+        return default
+
+
+def _to_bool(val: Any) -> bool:
+    if isinstance(val, bool):
+        return val
+    return str(val).strip().lower() in {"1", "true", "yes", "y"}
+
+
+def _estimate_span_cost(row: dict[str, Any]) -> float:
+    if row.get("cost_usd") not in (None, ""):
+        return _to_float(row.get("cost_usd"))
+    model = str(row.get("model", "")).strip().lower()
+    in_tok = _to_float(row.get("input_tokens"))
+    out_tok = _to_float(row.get("output_tokens"))
+    for key, (in_rate, out_rate) in sorted(MODEL_PRICING_PER_1M.items(), key=lambda kv: len(kv[0]), reverse=True):
+        if key in model:
+            return (in_tok / 1_000_000.0) * in_rate + (out_tok / 1_000_000.0) * out_rate
+    return 0.0
+
+
+@dataclass
+class AuditSummary:
+    source_format: str
+    window_days: int
+    audit_fee_usd: float
+    total_records: int
+    total_sessions: int
+    total_spend_usd: float
+    recoverable_waste_usd: float
+    annualized_spend_usd: float
+    annualized_recoverable_usd: float
+    passes_3x_fee_bar: bool
+    breakdown: dict[str, float]
+    top_offenders: list[dict[str, Any]]
+    notes: list[str]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "source_format": self.source_format,
+            "window_days": self.window_days,
+            "audit_fee_usd": self.audit_fee_usd,
+            "total_records": self.total_records,
+            "total_sessions": self.total_sessions,
+            "total_spend_usd": self.total_spend_usd,
+            "recoverable_waste_usd": self.recoverable_waste_usd,
+            "annualized_spend_usd": self.annualized_spend_usd,
+            "annualized_recoverable_usd": self.annualized_recoverable_usd,
+            "passes_3x_fee_bar": self.passes_3x_fee_bar,
+            "breakdown": dict(self.breakdown),
+            "top_offenders": [dict(item) for item in self.top_offenders],
+            "notes": list(self.notes),
+        }
+
+
+def analyze_jsonl_text(text: str, window_days: int = 7, audit_fee_usd: float = 999.0) -> AuditSummary:
+    _validate_params(window_days, audit_fee_usd)
+    traces: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    total_records = 0
+
+    for lineno, raw_line in enumerate(text.splitlines(), start=1):
+        line = raw_line.strip()
+        if not line:
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"Malformed JSON on line {lineno}: {exc.msg}") from exc
+        if not isinstance(row, dict):
+            raise ValueError(f"Expected JSON object on line {lineno}, got {type(row).__name__}")
+        total_records += 1
+        trace_id = str(row.get("trace_id") or row.get("run_id") or f"unknown-{total_records}")
+        row["_cost"] = _estimate_span_cost(row)
+        traces[trace_id].append(row)
+
+    total_spend = 0.0
+    retry_loop_waste = 0.0
+    failure_tax_waste = 0.0
+    model_overprovision_waste = 0.0
+    offenders: list[dict[str, Any]] = []
+
+    for trace_id, spans in traces.items():
+        trace_cost = sum(s["_cost"] for s in spans)
+        total_spend += trace_cost
+
+        # 1. Failure tax: trace ended in error or escalation
+        trace_failed = any(
+            str(s.get("status", "")).lower() in {"error", "failed", "timeout", "escalated"}
+            for s in spans
+        ) and not any(str(s.get("trace_outcome", "")).lower() == "recovered" for s in spans)
+
+        # 2. Retry loops: same tool_name called > 2 times in one trace
+        tool_counts: dict[str, list[float]] = defaultdict(list)
+        for s in spans:
+            tname = str(s.get("tool_name") or "").strip()
+            if tname:
+                tool_counts[tname].append(s["_cost"])
+
+        trace_retry_waste = 0.0
+        looped_tools: list[str] = []
+        for tname, costs in tool_counts.items():
+            if len(costs) > 2:
+                # Keep first 2 calls as legitimate; flag 3rd+ calls as retry-loop waste
+                trace_retry_waste += sum(costs[2:])
+                looped_tools.append(f"{tname}x{len(costs)}")
+
+        # Avoid double-counting if entire trace is a failure
+        trace_fail_waste = 0.0
+        trace_routing_waste = 0.0
+        if trace_failed:
+            trace_fail_waste = max(0.0, trace_cost - trace_retry_waste)
+        else:
+            # 3. Model over-provisioning on short/simple spans (<= 400 in, <= 120 out, no tool call)
+            for s in spans:
+                model = str(s.get("model", "")).strip().lower()
+                in_tok = _to_float(s.get("input_tokens"))
+                out_tok = _to_float(s.get("output_tokens"))
+                has_tool = bool(s.get("tool_name"))
+                if (
+                    _is_frontier_model(model)
+                    and not has_tool
+                    and in_tok <= 400
+                    and out_tok <= 120
+                    and s["_cost"] > 0
+                ):
+                    trace_routing_waste += s["_cost"] * FAST_MODEL_DISCOUNT
+
+        retry_loop_waste += trace_retry_waste
+        failure_tax_waste += trace_fail_waste
+        model_overprovision_waste += trace_routing_waste
+
+        trace_total_waste = trace_retry_waste + trace_fail_waste + trace_routing_waste
+        if trace_total_waste > 0:
+            reasons = []
+            if trace_retry_waste > 0:
+                reasons.append(f"retry_loops({','.join(looped_tools)})")
+            if trace_fail_waste > 0:
+                reasons.append("failed_trace")
+            if trace_routing_waste > 0:
+                reasons.append("frontier_model_on_trivial_span")
+            offenders.append(
+                {
+                    "id": trace_id,
+                    "spend_usd": round(trace_cost, 4),
+                    "waste_usd": round(trace_total_waste, 4),
+                    "spans": len(spans),
+                    "reasons": reasons,
+                }
+            )
+
+    recoverable = retry_loop_waste + failure_tax_waste + model_overprovision_waste
+    return _build_summary(
+        source_format="otel_langsmith_jsonl",
+        window_days=window_days,
+        audit_fee_usd=audit_fee_usd,
+        total_records=total_records,
+        total_sessions=len(traces),
+        total_spend=total_spend,
+        recoverable=recoverable,
+        breakdown={
+            "retry_loop_waste_usd": round(retry_loop_waste, 2),
+            "failed_trace_tax_usd": round(failure_tax_waste, 2),
+            "model_overprovisioning_usd": round(model_overprovision_waste, 2),
+        },
+        offenders=offenders,
+        notes=[
+            "Retry loops counted strictly on 3rd+ repeated invocations of the same tool within a single trace.",
+            "No double-counting between retry-loop waste and failed-trace tax.",
+        ],
+    )
+
+
+def analyze_jsonl(path: Path, window_days: int = 7, audit_fee_usd: float = 999.0) -> AuditSummary:
+    _validate_params(window_days, audit_fee_usd)
+    return analyze_jsonl_text(_read_utf8_text(path), window_days=window_days, audit_fee_usd=audit_fee_usd)
+
+
+def analyze_flex_csv_text(text: str, window_days: int = 7, audit_fee_usd: float = 999.0) -> AuditSummary:
+    _validate_params(window_days, audit_fee_usd)
+    reader = csv.DictReader(io.StringIO(text, newline=""))
+    if reader.fieldnames is None:
+        raise ValueError("CSV input is missing a header row")
+    fieldnames = set(reader.fieldnames)
+    if "action_type" not in fieldnames or not ({"credits_used", "unit_cost_usd"} & fieldnames):
+        raise ValueError(
+            "Flex CSV missing required columns: requires 'action_type' and at least one of 'credits_used' or 'unit_cost_usd'"
+        )
+
+    sessions: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    total_records = 0
+    for row in reader:
+        total_records += 1
+        sid = str(row.get("session_id") or f"session-{total_records}")
+        # Default Salesforce Flex Credit: $500 / 100k credits = $0.005/credit ($0.10 per 20-credit action)
+        cost = _to_float(row.get("unit_cost_usd"))
+        if cost == 0.0 and row.get("credits_used"):
+            cost = _to_float(row.get("credits_used")) * 0.005
+        row["_cost"] = cost
+        sessions[sid].append(row)
+
+    total_spend = 0.0
+    redundant_action_waste = 0.0
+    no_crm_impact_waste = 0.0
+    offenders: list[dict[str, Any]] = []
+
+    for sid, rows in sessions.items():
+        s_cost = sum(r["_cost"] for r in rows)
+        total_spend += s_cost
+
+        action_counts: dict[str, list[float]] = defaultdict(list)
+        for r in rows:
+            atype = str(r.get("action_type") or "unknown").strip()
+            action_counts[atype].append(r["_cost"])
+
+        s_redundant = sum(sum(costs[2:]) for costs in action_counts.values() if len(costs) > 2)
+        crm_updated = any(_to_bool(r.get("crm_record_updated")) for r in rows)
+        failed = all(str(r.get("outcome_status", "")).lower() in {"abandoned", "failed", "escalated"} for r in rows)
+
+        s_no_impact = 0.0
+        if not crm_updated and failed:
+            s_no_impact = max(0.0, s_cost - s_redundant)
+
+        redundant_action_waste += s_redundant
+        no_crm_impact_waste += s_no_impact
+        s_waste = s_redundant + s_no_impact
+        if s_waste > 0:
+            reasons = []
+            if s_redundant > 0:
+                reasons.append("redundant_flex_actions")
+            if s_no_impact > 0:
+                reasons.append("abandoned_no_crm_update")
+            offenders.append(
+                {
+                    "id": sid,
+                    "spend_usd": round(s_cost, 4),
+                    "waste_usd": round(s_waste, 4),
+                    "actions": len(rows),
+                    "reasons": reasons,
+                }
+            )
+
+    recoverable = redundant_action_waste + no_crm_impact_waste
+    return _build_summary(
+        source_format="salesforce_flex_credits_csv",
+        window_days=window_days,
+        audit_fee_usd=audit_fee_usd,
+        total_records=total_records,
+        total_sessions=len(sessions),
+        total_spend=total_spend,
+        recoverable=recoverable,
+        breakdown={
+            "redundant_action_loops_usd": round(redundant_action_waste, 2),
+            "abandoned_no_crm_impact_usd": round(no_crm_impact_waste, 2),
+        },
+        offenders=offenders,
+        notes=[
+            "Defaults to $0.005/Flex Credit ($0.10 per 20-credit standard action) when unit_cost_usd is omitted.",
+            "Flags sessions with 3+ repeated identical action_types or zero CRM record updates + abandoned/escalated status.",
+        ],
+    )
+
+
+def analyze_flex_csv(path: Path, window_days: int = 7, audit_fee_usd: float = 999.0) -> AuditSummary:
+    _validate_params(window_days, audit_fee_usd)
+    return analyze_flex_csv_text(_read_utf8_text(path), window_days=window_days, audit_fee_usd=audit_fee_usd)
+
+
+def analyze_resolution_csv_text(text: str, window_days: int = 7, audit_fee_usd: float = 999.0) -> AuditSummary:
+    _validate_params(window_days, audit_fee_usd)
+    reader = csv.DictReader(io.StringIO(text, newline=""))
+    if reader.fieldnames is None:
+        raise ValueError("CSV input is missing a header row")
+    if "billed_usd" not in set(reader.fieldnames):
+        raise ValueError("Resolution CSV missing required column: 'billed_usd'")
+
+    total_records = 0
+    total_spend = 0.0
+    reopened_waste = 0.0
+    escalated_waste = 0.0
+    offenders: list[dict[str, Any]] = []
+
+    for row in reader:
+        total_records += 1
+        cid = str(row.get("conversation_id") or f"conv-{total_records}")
+        billed = _to_float(row.get("billed_usd"))
+        total_spend += billed
+        if billed <= 0:
+            continue
+
+        reopened = _to_bool(row.get("customer_reopened_within_72h"))
+        escalated = _to_bool(row.get("human_escalated"))
+        reasons = []
+        waste = 0.0
+        if reopened:
+            reopened_waste += billed
+            waste = billed
+            reasons.append("reopened_within_72h")
+        elif escalated:
+            escalated_waste += billed
+            waste = billed
+            reasons.append("billed_despite_human_escalation")
+
+        if waste > 0:
+            offenders.append(
+                {
+                    "id": cid,
+                    "spend_usd": round(billed, 2),
+                    "waste_usd": round(waste, 2),
+                    "reasons": reasons,
+                }
+            )
+
+    recoverable = reopened_waste + escalated_waste
+    return _build_summary(
+        source_format="outcome_resolution_csv",
+        window_days=window_days,
+        audit_fee_usd=audit_fee_usd,
+        total_records=total_records,
+        total_sessions=total_records,
+        total_spend=total_spend,
+        recoverable=recoverable,
+        breakdown={
+            "false_positive_reopened_72h_usd": round(reopened_waste, 2),
+            "billed_after_human_escalation_usd": round(escalated_waste, 2),
+        },
+        offenders=offenders,
+        notes=[
+            "Reconciles vendor-declared automated resolutions (e.g., Intercom Fin $0.99, Zendesk $1.50) against 72h reopen and human-escalation logs.",
+        ],
+    )
+
+
+def analyze_resolution_csv(path: Path, window_days: int = 7, audit_fee_usd: float = 999.0) -> AuditSummary:
+    _validate_params(window_days, audit_fee_usd)
+    return analyze_resolution_csv_text(_read_utf8_text(path), window_days=window_days, audit_fee_usd=audit_fee_usd)
+
+
+def _build_summary(
+    *,
+    source_format: str,
+    window_days: int,
+    audit_fee_usd: float,
+    total_records: int,
+    total_sessions: int,
+    total_spend: float,
+    recoverable: float,
+    breakdown: dict[str, float],
+    offenders: list[dict[str, Any]],
+    notes: list[str],
+) -> AuditSummary:
+    scale = 365.0 / max(1, window_days)
+    ann_spend = total_spend * scale
+    ann_recov = recoverable * scale
+    top = sorted(offenders, key=lambda x: x["waste_usd"], reverse=True)[:10]
+    return AuditSummary(
+        source_format=source_format,
+        window_days=window_days,
+        audit_fee_usd=audit_fee_usd,
+        total_records=total_records,
+        total_sessions=total_sessions,
+        total_spend_usd=round(total_spend, 2),
+        recoverable_waste_usd=round(recoverable, 2),
+        annualized_spend_usd=round(ann_spend, 2),
+        annualized_recoverable_usd=round(ann_recov, 2),
+        passes_3x_fee_bar=(ann_recov > 0.0 and ann_recov >= 3.0 * audit_fee_usd),
+        breakdown=breakdown,
+        top_offenders=top,
+        notes=notes,
+    )
+
+
+def render_json(summary: AuditSummary) -> str:
+    return json.dumps(summary.to_dict(), indent=2) + "\n"
+
+
+def render_markdown(s: AuditSummary, label: str = "", include_cta: bool = True) -> str:
+    waste_pct = (s.recoverable_waste_usd / s.total_spend_usd * 100.0) if s.total_spend_usd > 0 else 0.0
+    guarantee_status = "PASS (>= 3x fee)" if s.passes_3x_fee_bar else "BELOW 3x FEE (Refund Eligible)"
+    lines = [
+        f"# Norynta AI — Agent Action-Inflation & Failure-Tax Audit{f' ({label})' if label else ''}",
+        "",
+        f"- **Source Format:** `{s.source_format}`",
+        f"- **Sample Window:** {s.window_days} days ({s.total_records:,} records across {s.total_sessions:,} traces/sessions)",
+        f"- **Observed Window Spend:** ${s.total_spend_usd:,.2f}",
+        f"- **Verifiable Recoverable Waste (Window):** ${s.recoverable_waste_usd:,.2f} ({waste_pct:.1f}%)",
+        f"- **Annualized Spend Run-Rate:** ${s.annualized_spend_usd:,.2f}/yr",
+        f"- **Annualized Recoverable Waste:** **${s.annualized_recoverable_usd:,.2f}/yr**",
+        f"- **Norynta 3x Fee Guarantee Check (Fee: ${s.audit_fee_usd:,.0f}):** **{guarantee_status}**",
+        "",
+        "## Waste Breakdown (Sample Window)",
+        "| Category | Recoverable Waste (USD) |",
+        "|---|---:|",
+    ]
+    for k, v in s.breakdown.items():
+        lines.append(f"| `{k}` | ${v:,.2f} |")
+
+    lines.extend(
+        [
+            "",
+            "## Top Offending Traces / Sessions (Evidence Log)",
+            "| ID | Spend (USD) | Flagged Waste (USD) | Reasons |",
+            "|---|---:|---:|---|",
+        ]
+    )
+    for o in s.top_offenders:
+        lines.append(f"| `{o['id']}` | ${o['spend_usd']:,.4f} | ${o['waste_usd']:,.4f} | {', '.join(o['reasons'])} |")
+
+    lines.extend(["", "## Methodology Notes"])
+    for n in s.notes:
+        lines.append(f"- {n}")
+
+    lines.extend(["", f"> {ZERO_LIABILITY_DISCLAIMER}"])
+
+    if include_cta:
+        lines.extend(
+            [
+                "",
+                "## Next Steps",
+                f"- **Guardrails & MCP Pre-Audit:** Scan tool manifests at {CTA_MCPGATE_URL} ($49 Pro Pass / $149/mo Team Guard).",
+                f"- **Full 48-Hour Deterministic Audit:** {CTA_AUDIT_OFFER} — reply or visit {CTA_MCPGATE_URL}.",
+            ]
+        )
+
+    return "\n".join(lines) + "\n"
+
+
+def evaluate_dec29_stop_rule(
+    qualified_conversations: int,
+    prepaid_audits: int,
+    conversation_limit: int = 20,
+) -> dict[str, Any]:
+    """Evaluate the Norynta AI Dec 29 (#7042) pivot trigger."""
+    if qualified_conversations < 0 or prepaid_audits < 0 or conversation_limit <= 0:
+        raise ValueError("Counts must be non-negative and conversation_limit > 0")
+    if prepaid_audits > 0:
+        return {
+            "trigger_fallback": False,
+            "decision": "CONTINUE_OR_DELIVER_PILOT",
+            "qualified_conversations": qualified_conversations,
+            "prepaid_audits": prepaid_audits,
+            "conversation_limit": conversation_limit,
+        }
+    if qualified_conversations >= conversation_limit:
+        return {
+            "trigger_fallback": True,
+            "decision": "STOP_HOME_SERVICE_AND_TRIGGER_48H_AGENT_COST_TEST",
+            "qualified_conversations": qualified_conversations,
+            "prepaid_audits": prepaid_audits,
+            "conversation_limit": conversation_limit,
+        }
+    return {
+        "trigger_fallback": False,
+        "decision": "INSUFFICIENT_REACH",
+        "qualified_conversations": qualified_conversations,
+        "prepaid_audits": prepaid_audits,
+        "conversation_limit": conversation_limit,
+    }
+
+
+def evaluate_48h_demand_gate(
+    *,
+    paid_checkouts: int,
+    booked_audit_calls: int,
+    leads_contacted: int,
+    positive_replies: int,
+    paid_revenue_usd: float,
+    successful_outcomes: int,
+    audit_fee_usd: float = 999.0,
+    total_spend_usd: float = 0.0,
+    recoverable_waste_usd: float = 0.0,
+    window_days: int = 7,
+) -> dict[str, Any]:
+    """Evaluate Track A 48h GO / ITERATE / KILL thresholds and unit-economics metrics."""
+    if min(paid_checkouts, booked_audit_calls, leads_contacted, positive_replies, successful_outcomes) < 0:
+        raise ValueError("Counts must be non-negative")
+    positive_reply_rate = (positive_replies / leads_contacted) if leads_contacted > 0 else 0.0
+    paid_invoices_per_outcome = (
+        round(paid_checkouts / successful_outcomes, 4) if successful_outcomes > 0 else None
+    )
+    cost_delta_pct = (
+        round((recoverable_waste_usd / total_spend_usd) * 100.0, 2) if total_spend_usd > 0 else 0.0
+    )
+    annualized_recoverable = recoverable_waste_usd * (365.0 / max(1, window_days))
+    monthly_savings = annualized_recoverable / 12.0
+    payback_months = round(audit_fee_usd / monthly_savings, 2) if monthly_savings > 0 else None
+
+    if (paid_checkouts >= 2 and paid_revenue_usd >= 998.0) or (
+        paid_checkouts >= 1 and booked_audit_calls >= 3
+    ):
+        verdict = "GO"
+    elif paid_checkouts == 0 and positive_reply_rate >= 0.08:
+        verdict = "ITERATE"
+    elif paid_checkouts == 0 and leads_contacted >= 100 and positive_reply_rate < 0.03:
+        verdict = "KILL"
+    else:
+        verdict = "HOLD_INSUFFICIENT_REACH"
+
+    return {
+        "track": "A_AGENT_COST_AUDIT",
+        "verdict": verdict,
+        "paid_checkouts": paid_checkouts,
+        "booked_audit_calls": booked_audit_calls,
+        "leads_contacted": leads_contacted,
+        "positive_replies": positive_replies,
+        "positive_reply_rate": round(positive_reply_rate, 4),
+        "paid_revenue_usd": round(paid_revenue_usd, 2),
+        "successful_outcomes": successful_outcomes,
+        "paid_invoices_per_outcome": paid_invoices_per_outcome,
+        "cost_delta_pct": cost_delta_pct,
+        "payback_months": payback_months,
+    }
+
+
+def evaluate_48h_robotics_gate(
+    *,
+    labs_prepaid_willing: int,
+    supply_rigs_confirmed: int,
+    labs_demand_interest: int,
+    labs_contacted: int = 25,
+    franka_only_demand: bool = False,
+) -> dict[str, Any]:
+    """Evaluate Track B (Robotics Eval Exchange) 48h GO / ITERATE / KILL thresholds."""
+    if labs_prepaid_willing >= 2 and supply_rigs_confirmed >= 5:
+        verdict = "GO"
+    elif supply_rigs_confirmed >= 5 and franka_only_demand:
+        verdict = "ITERATE"
+    elif labs_demand_interest == 0 and labs_contacted >= 25:
+        verdict = "KILL"
+    else:
+        verdict = "HOLD_INSUFFICIENT_REACH"
+    return {
+        "track": "B_ROBOTICS_EVAL",
+        "verdict": verdict,
+        "labs_prepaid_willing": labs_prepaid_willing,
+        "supply_rigs_confirmed": supply_rigs_confirmed,
+        "labs_demand_interest": labs_demand_interest,
+        "labs_contacted": labs_contacted,
+    }
