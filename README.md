@@ -52,7 +52,9 @@ See `.github/workflows/agent-cost-audit.yml` for a complete CI workflow that aut
 
 ## Static Browser Demo
 
-Open `index.html` directly in any browser (or serve locally with `python3 -m http.server`). It runs 100% locally in vanilla JavaScript with zero external network calls or CDN scripts and matches the Python engine across all three formats.
+**Live Demo:** [https://norynta.github.io/agent-cost-audit/](https://norynta.github.io/agent-cost-audit/)
+
+Or open `index.html` directly in any browser (or serve locally with `python3 -m http.server`). It runs 100% locally in vanilla JavaScript with zero external network calls or CDN scripts and matches the Python engine across all three formats.
 
 ## Run Tests
 
