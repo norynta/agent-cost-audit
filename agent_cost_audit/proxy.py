@@ -14,6 +14,7 @@ dependencies (Python 3.9+ stdlib only):
 
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import json
 import threading
@@ -100,6 +101,60 @@ class ProxyConfig:
     loop_window_sec: float = 300.0
     timeout_sec: float = 120.0
     log_file: Path | None = None
+    blocked_tools: tuple[str, ...] = ()
+
+
+def extract_requested_tools(payload: dict[str, Any]) -> list[str]:
+    """Extract tool names from MCP JSON-RPC `tools/call` requests."""
+    if payload.get("method") == "tools/call":
+        params = payload.get("params")
+        if isinstance(params, dict) and params.get("name"):
+            return [str(params["name"])]
+    return []
+
+
+def extract_response_tools(response_json: dict[str, Any]) -> list[str]:
+    """Extract tool names from OpenAI `tool_calls` or Anthropic `tool_use` responses."""
+    found: list[str] = []
+    # OpenAI Chat Completions format
+    choices = response_json.get("choices")
+    if isinstance(choices, list):
+        for choice in choices:
+            if not isinstance(choice, dict):
+                continue
+            msg = choice.get("message")
+            if not isinstance(msg, dict):
+                continue
+            tool_calls = msg.get("tool_calls")
+            if isinstance(tool_calls, list):
+                for tc in tool_calls:
+                    if isinstance(tc, dict):
+                        fn = tc.get("function")
+                        if isinstance(fn, dict) and fn.get("name"):
+                            found.append(str(fn["name"]))
+            fn_call = msg.get("function_call")
+            if isinstance(fn_call, dict) and fn_call.get("name"):
+                found.append(str(fn_call["name"]))
+    # Anthropic Messages format
+    content = response_json.get("content")
+    if isinstance(content, list):
+        for block in content:
+            if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name"):
+                found.append(str(block["name"]))
+    return found
+
+
+def match_blocked_tool(tool_names: list[str], patterns: tuple[str, ...]) -> str | None:
+    """Return the first tool name matching any glob pattern in `patterns`, else None."""
+    if not patterns or not tool_names:
+        return None
+    for tool in tool_names:
+        t_low = tool.strip().lower()
+        for pat in patterns:
+            p_low = pat.strip().lower()
+            if p_low and fnmatch.fnmatch(t_low, p_low):
+                return tool
+    return None
 
 
 @dataclass
@@ -125,6 +180,7 @@ class BudgetGuard:
         self.requests_allowed: int = 0
         self.blocked_budget: int = 0
         self.blocked_loops: int = 0
+        self.blocked_tools: int = 0
         self.upstream_errors: int = 0
         self._fp_timestamps: dict[tuple[str, str], deque[float]] = defaultdict(deque)
         self._fp_last_cost: dict[str, float] = {}
@@ -136,6 +192,22 @@ class BudgetGuard:
 
         with self._lock:
             self.requests_total += 1
+
+            # 0. Inbound MCP tools/call firewall
+            req_tools = extract_requested_tools(payload)
+            blocked_tool = match_blocked_tool(req_tools, self.config.blocked_tools)
+            if blocked_tool is not None:
+                self.blocked_tools += 1
+                return GuardDecision(
+                    allowed=False,
+                    reason="tool_blocked",
+                    code="norynta_tool_blocked",
+                    message=(
+                        f"Norynta tool firewall blocked MCP tool call '{blocked_tool}' "
+                        f"matching policy {list(self.config.blocked_tools)}."
+                    ),
+                    fingerprint=fp,
+                )
 
             # 1. Global hard spend cap
             if (
@@ -241,17 +313,28 @@ class BudgetGuard:
             with self.config.log_file.open("a", encoding="utf-8") as fh:
                 fh.write(line)
 
+    def check_response_tools(self, response_json: dict[str, Any]) -> str | None:
+        """Inspect upstream LLM response for blocked tool_calls / tool_use."""
+        resp_tools = extract_response_tools(response_json)
+        blocked = match_blocked_tool(resp_tools, self.config.blocked_tools)
+        if blocked is not None:
+            with self._lock:
+                self.blocked_tools += 1
+        return blocked
+
     def stats(self) -> dict[str, Any]:
         with self._lock:
             return {
                 "service": "norynta-agent-runtime-proxy",
                 "version": __version__,
+                "control_plane": "https://mcpgate.norynta.com",
                 "uptime_sec": round(time.time() - self.started_at, 2),
                 "upstream_url": self.config.upstream_url,
                 "requests_total": self.requests_total,
                 "requests_allowed": self.requests_allowed,
                 "blocked_budget": self.blocked_budget,
                 "blocked_loops": self.blocked_loops,
+                "blocked_tools": self.blocked_tools,
                 "upstream_errors": self.upstream_errors,
                 "total_cost_usd": round(self.total_cost_usd, 6),
                 "estimated_saved_usd": round(self.estimated_saved_usd, 6),
@@ -259,6 +342,7 @@ class BudgetGuard:
                 "max_session_cost_usd": self.config.max_session_cost_usd,
                 "max_retries": self.config.max_retries,
                 "loop_window_sec": self.config.loop_window_sec,
+                "blocked_tool_patterns": list(self.config.blocked_tools),
             }
 
 
@@ -326,8 +410,9 @@ def _make_handler(guard: BudgetGuard) -> type[BaseHTTPRequestHandler]:
                         "fingerprint": decision.fingerprint,
                     }
                 )
+                http_status = 403 if decision.reason == "tool_blocked" else 429
                 self._send_json(
-                    429,
+                    http_status,
                     {
                         "error": {
                             "type": decision.code,
@@ -402,10 +487,12 @@ def _make_handler(guard: BudgetGuard) -> type[BaseHTTPRequestHandler]:
             prompt_tokens = 0
             completion_tokens = 0
             resp_model = model
+            parsed_resp_obj: dict[str, Any] | None = None
             if method == "POST" and resp_body:
                 try:
                     parsed_resp = json.loads(resp_body.decode("utf-8"))
                     if isinstance(parsed_resp, dict):
+                        parsed_resp_obj = parsed_resp
                         prompt_tokens, completion_tokens = extract_usage(parsed_resp)
                         if parsed_resp.get("model"):
                             resp_model = str(parsed_resp["model"])
@@ -422,6 +509,48 @@ def _make_handler(guard: BudgetGuard) -> type[BaseHTTPRequestHandler]:
                     completion_tokens=completion_tokens,
                     status_code=status_code,
                 )
+                blocked_resp_tool = (
+                    guard.check_response_tools(parsed_resp_obj)
+                    if parsed_resp_obj is not None
+                    else None
+                )
+                if blocked_resp_tool is not None:
+                    guard.write_log(
+                        {
+                            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                            "trace_id": trace_id or f"tr_{uuid.uuid4().hex[:12]}",
+                            "span_id": f"sp_{uuid.uuid4().hex[:10]}",
+                            "session_id": session_id,
+                            "model": resp_model,
+                            "path": self.path,
+                            "prompt_tokens": prompt_tokens,
+                            "completion_tokens": completion_tokens,
+                            "cost_usd": cost_usd,
+                            "status": "blocked",
+                            "blocked_reason": "tool_blocked",
+                            "blocked_tool": blocked_resp_tool,
+                            "fingerprint": fingerprint,
+                        }
+                    )
+                    self._send_json(
+                        403,
+                        {
+                            "error": {
+                                "type": "norynta_tool_blocked",
+                                "code": "norynta_tool_blocked",
+                                "message": (
+                                    f"Norynta tool firewall intercepted unauthorized tool call "
+                                    f"'{blocked_resp_tool}' in LLM response."
+                                ),
+                            }
+                        },
+                        extra_headers={
+                            "X-Norynta-Blocked": "tool_blocked",
+                            "X-Norynta-Cost-Usd": f"{cost_usd:.6f}",
+                        },
+                    )
+                    return
+
                 guard.write_log(
                     {
                         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),

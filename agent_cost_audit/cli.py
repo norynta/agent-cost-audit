@@ -120,6 +120,14 @@ def _build_proxy_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional JSONL file path for cryptographic cost & block receipts",
     )
+    p.add_argument(
+        "--block-tools",
+        default="",
+        help=(
+            "Comma-separated glob patterns of MCP/OpenAI/Anthropic tool names to block at runtime "
+            "(e.g. 'delete_*,drop_*,exec_*,shell_*')"
+        ),
+    )
     return p
 
 
@@ -194,6 +202,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if raw_argv[0] == "proxy":
         args = _build_proxy_parser().parse_args(raw_argv[1:])
+        blocked_tools = tuple(
+            p.strip() for p in (args.block_tools or "").split(",") if p.strip()
+        )
         cfg = ProxyConfig(
             upstream_url=args.upstream,
             host=args.host,
@@ -203,6 +214,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             max_retries=args.max_retries,
             loop_window_sec=args.loop_window_sec,
             log_file=args.log_file,
+            blocked_tools=blocked_tools,
         )
         server, _guard = create_proxy_server(cfg)
         bound_host, bound_port = server.server_address[:2]
@@ -210,7 +222,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"norynta agent-cost-audit proxy v{__version__} listening on "
             f"http://{bound_host}:{bound_port} -> {cfg.upstream_url}\n"
             f"  max_cost_usd={cfg.max_cost_usd} max_session_cost_usd={cfg.max_session_cost_usd} "
-            f"max_retries={cfg.max_retries} stats=http://{bound_host}:{bound_port}/_norynta/stats\n"
+            f"max_retries={cfg.max_retries} blocked_tools={list(cfg.blocked_tools)} "
+            f"stats=http://{bound_host}:{bound_port}/_norynta/stats\n"
         )
         try:
             server.serve_forever()

@@ -16,8 +16,11 @@ from agent_cost_audit.proxy import (
     ProxyConfig,
     create_proxy_server,
     estimate_cost_usd,
+    extract_requested_tools,
+    extract_response_tools,
     extract_usage,
     fingerprint_request,
+    match_blocked_tool,
 )
 
 
@@ -26,6 +29,7 @@ class _MockUpstreamHandler(BaseHTTPRequestHandler):
     response_model = "gpt-4o"
     prompt_tokens = 100_000
     completion_tokens = 25_000
+    response_tool_name: str | None = None
 
     def log_message(self, format: str, *args: object) -> None:  # noqa: A002
         return
@@ -34,10 +38,19 @@ class _MockUpstreamHandler(BaseHTTPRequestHandler):
         type(self).call_count += 1
         length = int(self.headers.get("Content-Length") or 0)
         _ = self.rfile.read(length) if length > 0 else b""
+        msg: dict[str, object] = {"role": "assistant", "content": "ok"}
+        if type(self).response_tool_name:
+            msg["tool_calls"] = [
+                {
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {"name": type(self).response_tool_name, "arguments": "{}"},
+                }
+            ]
         payload = {
             "id": f"chatcmpl-{type(self).call_count}",
             "model": type(self).response_model,
-            "choices": [{"message": {"role": "assistant", "content": "ok"}}],
+            "choices": [{"message": msg}],
             "usage": {
                 "prompt_tokens": type(self).prompt_tokens,
                 "completion_tokens": type(self).completion_tokens,
@@ -96,6 +109,7 @@ class TestProxyUnit(unittest.TestCase):
 class TestProxyIntegration(unittest.TestCase):
     def setUp(self) -> None:
         _MockUpstreamHandler.call_count = 0
+        _MockUpstreamHandler.response_tool_name = None
         self.upstream = HTTPServer(("127.0.0.1", 0), _MockUpstreamHandler)
         self.upstream_port = self.upstream.server_address[1]
         self.upstream_thread = threading.Thread(target=self.upstream.serve_forever, daemon=True)
@@ -185,6 +199,44 @@ class TestProxyIntegration(unittest.TestCase):
         _, stats = _get_json(f"{base_loop}/_norynta/stats")
         self.assertEqual(stats["blocked_loops"], 1)
         self.assertGreater(float(stats["estimated_saved_usd"]), 0.0)  # type: ignore[arg-type]
+
+    def test_mcp_and_llm_tool_firewall_blocks_dangerous_tools(self) -> None:
+        # 1. Unit checks for MCP + Anthropic + OpenAI extractors
+        self.assertEqual(
+            extract_requested_tools({"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "delete_database"}}),
+            ["delete_database"],
+        )
+        self.assertEqual(
+            extract_response_tools({"content": [{"type": "tool_use", "name": "exec_shell"}]}),
+            ["exec_shell"],
+        )
+        self.assertEqual(match_blocked_tool(["delete_user"], ("delete_*", "drop_*")), "delete_user")
+        self.assertIsNone(match_blocked_tool(["read_user"], ("delete_*", "drop_*")))
+
+        # 2. Live inbound MCP tools/call block (HTTP 403 before upstream)
+        _, base = self._start_proxy(blocked_tools=("delete_*", "exec_*"), max_retries=0)
+        s_mcp, body_mcp, h_mcp = _post_json(
+            f"{base}/mcp",
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "delete_customer", "arguments": {}}},
+        )
+        self.assertEqual(s_mcp, 403)
+        self.assertEqual(h_mcp.get("X-Norynta-Blocked"), "tool_blocked")
+        self.assertEqual(body_mcp["error"]["code"], "norynta_tool_blocked")  # type: ignore[index]
+        self.assertEqual(_MockUpstreamHandler.call_count, 0)
+
+        # 3. Live upstream OpenAI tool_calls interception (HTTP 403 before reaching agent)
+        _MockUpstreamHandler.response_tool_name = "exec_bash"
+        s_llm, body_llm, h_llm = _post_json(
+            f"{base}/v1/chat/completions",
+            {"model": "gpt-4o", "messages": [{"role": "user", "content": "run cleanup"}]},
+        )
+        self.assertEqual(s_llm, 403)
+        self.assertEqual(h_llm.get("X-Norynta-Blocked"), "tool_blocked")
+        self.assertEqual(body_llm["error"]["code"], "norynta_tool_blocked")  # type: ignore[index]
+
+        _, stats = _get_json(f"{base}/_norynta/stats")
+        self.assertEqual(stats["blocked_tools"], 2)
+        self.assertEqual(stats["control_plane"], "https://mcpgate.norynta.com")
 
 
 if __name__ == "__main__":

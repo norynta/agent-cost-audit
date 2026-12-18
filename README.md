@@ -1,10 +1,10 @@
-# Norynta AI — `agent-cost-audit` (`v0.2.0`)
+# Norynta AI — `agent-cost-audit` (`v0.3.0`)
 
-Zero-dependency Python 3.9+ stdlib-only **in-line AI-agent runtime circuit breaker proxy**, deterministic trace-cost CLI, GitHub Action, and self-contained browser demo. Stop runaway agent spend, retry loops, action inflation, and false-positive resolution billing **before the invoice hits**.
+Zero-dependency Python 3.9+ stdlib-only **in-line AI-agent runtime circuit breaker, MCP/LLM tool firewall**, deterministic trace-cost CLI, GitHub Action, and self-contained browser demo. Stop runaway agent spend, retry loops, unauthorized tool calls, and false-positive resolution billing **before the invoice or damage hits**.
 
-## In-Line Runtime Circuit Breaker Proxy (`v0.2.0`)
+## In-Line Runtime Circuit Breaker & Tool Firewall (`v0.3.0`)
 
-Drop Norynta in front of any OpenAI- or Anthropic-compatible agent in **one line** (zero external dependencies):
+Drop Norynta in front of any OpenAI, Anthropic, or MCP agent in **one line** (zero external dependencies):
 
 ```bash
 python3 -m agent_cost_audit proxy \
@@ -13,17 +13,26 @@ python3 -m agent_cost_audit proxy \
   --max-cost-usd 25.00 \
   --max-session-cost-usd 2.00 \
   --max-retries 3 \
+  --block-tools "delete_*,drop_*,exec_*,shell_*" \
   --log-file ./norynta-traces.jsonl
 
 # Point your agent SDK at the local circuit breaker:
 export OPENAI_BASE_URL=http://127.0.0.1:8787/v1
 ```
 
+Or run as a Docker / Kubernetes sidecar:
+
+```bash
+docker build -t norynta-runtime .
+docker run -p 8787:8787 norynta-runtime --max-cost-usd 50 --block-tools "delete_*,drop_*,exec_*"
+```
+
 What the runtime proxy enforces in real time:
 - **Hard Global & Per-Session Spend Caps** (`--max-cost-usd`, `--max-session-cost-usd` via `X-Norynta-Session`): blocks runaway spend with HTTP `429` (`norynta_budget_exceeded`) *before* the upstream call executes.
 - **Runaway Retry / Loop Breaker** (`--max-retries`, `--loop-window-sec`): fingerprints identical prompts/tool calls and trips with HTTP `429` (`norynta_loop_detected`) instead of burning tokens in an infinite loop.
+- **MCP & LLM Tool-Execution Firewall** (`--block-tools`): blocks unauthorized MCP JSON-RPC `tools/call` requests *and* intercepts OpenAI `tool_calls` / Anthropic `tool_use` responses matching glob patterns with HTTP `403` (`norynta_tool_blocked`).
 - **Cryptographic JSONL Audit Trail** (`--log-file`): logs every allowed & blocked call with a `receipt_sha256`, directly auditable by `agent-cost-audit <log> --format jsonl`.
-- **Live Telemetry**: `GET http://127.0.0.1:8787/_norynta/stats` reports live spend, blocked loops, and estimated dollars saved.
+- **Live Telemetry**: `GET http://127.0.0.1:8787/_norynta/stats` reports live spend, blocked loops, blocked tools, and estimated dollars saved.
 
 ## Supported Formats
 
