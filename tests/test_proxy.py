@@ -238,6 +238,16 @@ class TestProxyIntegration(unittest.TestCase):
         self.assertEqual(stats["blocked_tools"], 2)
         self.assertEqual(stats["control_plane"], "https://mcpgate.norynta.com")
 
+    def test_live_dashboard_ui_served(self) -> None:
+        _, base = self._start_proxy(max_cost_usd=10.0)
+        with urllib.request.urlopen(f"{base}/_norynta/ui", timeout=5) as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertIn("text/html", resp.headers.get("Content-Type", ""))
+            html = resp.read().decode("utf-8")
+            self.assertIn("Norynta Runtime", html)
+            self.assertIn("/_norynta/stats", html)
+            self.assertIn("https://mcpgate.norynta.com/", html)
+
 
 if __name__ == "__main__":
     unittest.main()

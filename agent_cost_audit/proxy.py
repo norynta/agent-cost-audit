@@ -346,6 +346,80 @@ class BudgetGuard:
             }
 
 
+_DASHBOARD_HTML = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Norynta Runtime — Live Spend &amp; Tool Firewall</title>
+<style>
+:root{--bg:#070b12;--card:#0d1421;--border:#1e293b;--text:#e2e8f0;--muted:#94a3b8;--cyan:#38bdf8;--green:#10b981;--red:#ef4444;--amber:#f59e0b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:ui-sans-serif,system-ui,-apple-system,sans-serif;line-height:1.5}
+.wrap{max-width:960px;margin:0 auto;padding:24px 18px}.top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:20px}
+.badge{padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;background:rgba(16,185,129,.15);color:var(--green);border:1px solid rgba(16,185,129,.4)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-bottom:18px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px}
+.k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}.v{font-size:26px;font-weight:800;margin-top:4px}
+.bar{height:10px;background:#111c2d;border-radius:999px;overflow:hidden;margin-top:10px}.fill{height:100%;background:linear-gradient(90deg,var(--cyan),var(--green));width:0%;transition:width .3s}
+.cta{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;border-color:rgba(56,189,248,.45);background:linear-gradient(135deg,rgba(14,165,233,.08),rgba(16,185,129,.08))}
+.btn{display:inline-block;padding:9px 15px;border-radius:8px;font-weight:700;font-size:13px;text-decoration:none;background:var(--cyan);color:#041019}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--cyan)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div><strong style="font-size:20px;">Norynta Runtime</strong> <span class="badge" id="ver">LIVE</span></div>
+    <div style="font-size:12px;color:var(--muted)">Polling <code>/_norynta/stats</code> every 2s</div>
+  </div>
+  <div class="grid">
+    <div class="card"><div class="k">Total Spend</div><div class="v" id="cost">$0.00</div><div class="bar"><div class="fill" id="bar"></div></div><div style="font-size:12px;color:var(--muted);margin-top:6px" id="cap">Cap: unlimited</div></div>
+    <div class="card"><div class="k">Estimated Saved</div><div class="v" style="color:var(--green)" id="saved">$0.00</div><div style="font-size:12px;color:var(--muted);margin-top:6px">Blocked before upstream</div></div>
+    <div class="card"><div class="k">Loops Killed (429)</div><div class="v" style="color:var(--amber)" id="loops">0</div><div style="font-size:12px;color:var(--muted);margin-top:6px" id="budget">Budget blocks: 0</div></div>
+    <div class="card"><div class="k">Tools Blocked (403)</div><div class="v" style="color:var(--red)" id="tools">0</div><div style="font-size:12px;color:var(--muted);margin-top:6px" id="reqs">Requests: 0</div></div>
+  </div>
+  <div class="card" style="margin-bottom:16px">
+    <div class="k">Active Policy</div>
+    <div style="margin-top:8px;font-size:13px;color:var(--muted)">
+      Upstream: <code id="up">-</code> &nbsp;|&nbsp; Blocked Tools: <code id="pat">none</code> &nbsp;|&nbsp; Uptime: <code id="uptime">0s</code>
+    </div>
+  </div>
+  <div class="card cta">
+    <div>
+      <strong>Need org-wide spend caps, MCP lockfiles &amp; SHA-256 audit receipts?</strong>
+      <div style="font-size:13px;color:var(--muted)">Upgrade to MCPGate Team Guard ($149/mo) or Norynta Runtime Cloud ($499/mo).</div>
+    </div>
+    <a class="btn" href="https://mcpgate.norynta.com/?utm_source=runtime_ui&utm_medium=local_dashboard" target="_blank" rel="noopener">Open Norynta Control Plane &rarr;</a>
+  </div>
+</div>
+<script>
+async function tick(){
+  try{
+    const s = await (await fetch('/_norynta/stats')).json();
+    document.getElementById('ver').textContent = 'v' + (s.version || '0.4.0');
+    document.getElementById('cost').textContent = '$' + Number(s.total_cost_usd||0).toFixed(4);
+    document.getElementById('saved').textContent = '$' + Number(s.estimated_saved_usd||0).toFixed(4);
+    document.getElementById('loops').textContent = s.blocked_loops || 0;
+    document.getElementById('budget').textContent = 'Budget blocks: ' + (s.blocked_budget || 0);
+    document.getElementById('tools').textContent = s.blocked_tools || 0;
+    document.getElementById('reqs').textContent = 'Requests: ' + (s.requests_total || 0);
+    document.getElementById('up').textContent = s.upstream_url || '-';
+    document.getElementById('pat').textContent = (s.blocked_tool_patterns||[]).join(', ') || 'none';
+    document.getElementById('uptime').textContent = (s.uptime_sec||0) + 's';
+    if(s.max_cost_usd){
+      const pct = Math.min(100, (Number(s.total_cost_usd||0) / Number(s.max_cost_usd)) * 100);
+      document.getElementById('bar').style.width = pct.toFixed(1) + '%';
+      document.getElementById('cap').textContent = 'Cap: $' + Number(s.max_cost_usd).toFixed(2) + ' (' + pct.toFixed(1) + '%)';
+    }
+  }catch(e){}
+}
+tick(); setInterval(tick, 2000);
+</script>
+</body>
+</html>
+"""
+
+
 def _make_handler(guard: BudgetGuard) -> type[BaseHTTPRequestHandler]:
     class NoryntaProxyHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -372,6 +446,15 @@ def _make_handler(guard: BudgetGuard) -> type[BaseHTTPRequestHandler]:
                 return
             if self.path == "/_norynta/stats":
                 self._send_json(200, guard.stats())
+                return
+            if self.path in ("/_norynta/ui", "/_norynta/ui/"):
+                body = _DASHBOARD_HTML.encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("X-Norynta-Runtime", __version__)
+                self.end_headers()
+                self.wfile.write(body)
                 return
             self._forward("GET", b"")
 
