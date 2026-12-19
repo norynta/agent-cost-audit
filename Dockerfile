@@ -4,7 +4,7 @@ WORKDIR /app
 COPY pyproject.toml README.md ./
 COPY agent_cost_audit ./agent_cost_audit
 
-RUN pip install --no-cache-dir --no-build-isolation .
+RUN pip install --no-cache-dir .
 
 EXPOSE 8787
 
