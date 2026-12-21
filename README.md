@@ -1,8 +1,24 @@
-# Norynta AI — `agent-cost-audit` (`v0.3.0`)
+# Norynta AI — `agent-cost-audit` (`v0.4.0`)
 
 Zero-dependency Python 3.9+ stdlib-only **in-line AI-agent runtime circuit breaker, MCP/LLM tool firewall**, deterministic trace-cost CLI, GitHub Action, and self-contained browser demo. Stop runaway agent spend, retry loops, unauthorized tool calls, and false-positive resolution billing **before the invoice or damage hits**.
 
-## In-Line Runtime Circuit Breaker & Tool Firewall (`v0.3.0`)
+## Check a provider invoice against your ledger
+
+[Compare two CSV exports locally](https://norynta.github.io/agent-cost-audit/reconcile.html) or open `reconcile.html` offline. No installation, login or API key required.
+
+Use one row per request from each source for the same period and account. Map the shared request ID and USD cost to this unquoted CSV format. Remove all other fields.
+
+```csv
+request_id,cost_usd
+req_001,0.00375
+req_002,0.018
+```
+
+The report separates price differences from duplicate IDs and missing records on either side. Only one-to-one matches count toward the net difference. Repeated IDs may reflect split charges. Check taxes, cached tokens, discounts and billing windows before disputing an invoice. This tool cannot reconcile aggregated invoices without request IDs.
+
+For a scoped [48-hour trace audit inquiry](mailto:zach@norynta.com?subject=Invoice%20match%20audit%20inquiry), describe the provider and the decision you need to make. Keep raw logs and keys private.
+
+## In-Line Runtime Circuit Breaker & Tool Firewall (`v0.4.0`)
 
 Drop Norynta in front of any OpenAI, Anthropic, or MCP agent in **one line** (zero external dependencies):
 
