@@ -23,6 +23,13 @@ class BuyerTools(unittest.TestCase):
                                         env=dict(os.environ, SPEND=spend, LIMIT_USD=limit))
                 self.assertEqual(result.returncode == 0, expected, result.stderr)
 
+    def test_offer_placement_codes(self):
+        from html import unescape
+        for page, slot in [("README.md", "readme-v1"), ("index.html", "demo-v1")]:
+            link = ("https://norynta.com/pilots/agent-cost-audit/?utm_source=github"
+                    "&utm_medium=referral&utm_campaign=agent-cost-audit&utm_content=" + slot)
+            self.assertEqual(unescape((ROOT / page).read_text()).count(link), 1)
+
     def test_scope_links_and_no_uploads(self):
         for path, source in [("index.html", "demo"), ("reconcile.html", "invoice"),
                              ("README.md", "repo")]:
