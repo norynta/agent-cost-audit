@@ -2,6 +2,8 @@
 
 Zero-dependency Python 3.9+ stdlib-only **in-line AI-agent runtime circuit breaker, MCP/LLM tool firewall**, deterministic trace-cost CLI, GitHub Action, and self-contained browser demo. Stop runaway agent spend, retry loops, unauthorized tool calls, and false-positive resolution billing **before the invoice or damage hits**.
 
+[Explore a seven-day sample audit](https://norynta.com/pilots/agent-cost-audit/?utm_source=github&utm_medium=referral&utm_campaign=agent-cost-audit&utm_content=readme-v1). See why the tool flags $34 from two repeated CRM lookups and what to check before cutting retries.
+
 ## Check a provider invoice against your ledger
 
 [Compare two CSV exports locally](https://norynta.github.io/agent-cost-audit/reconcile.html) or open `reconcile.html` offline. No installation, login or API key required.
