@@ -1,0 +1,34 @@
+name: Agent cost check
+on: workflow_dispatch
+permissions:
+  contents: read
+
+jobs:
+  budget:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Audit bundled synthetic traces
+        id: costs
+        uses: norynta/agent-cost-audit@1a3f06123b72d2664896185ce08feec642b7a27c
+        with:
+          trace-file: ""
+          window-days: "7"
+      - name: Check sample window budget
+        env:
+          SPEND: ${{ steps.costs.outputs.total-spend-usd }}
+          LIMIT_USD: "120"
+        run: |
+          python3 - <<'PY'
+          import os
+          from decimal import Decimal
+
+          spend, limit = (Decimal(os.environ[name]) for name in ("SPEND", "LIMIT_USD"))
+          if not all(value.is_finite() and value >= 0 for value in (spend, limit)):
+              raise SystemExit("Expected finite, nonnegative amounts")
+          print(f"Observed spend ${spend:.2f} against a ${limit:.2f} budget")
+          if spend > limit:
+              raise SystemExit("Sample exceeds budget")
+          PY

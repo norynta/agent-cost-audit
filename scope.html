@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>Trace audit and Runtime pilot · Norynta</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f5f6f1;color:#172f2a;font:16px/1.5 system-ui,sans-serif;margin:0}
+main{width:min(1050px,92%);margin:auto;padding-bottom:40px}
+nav,footer,.actions{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+nav,footer{padding:21px 0;font-size:14px}
+nav{border-bottom:1px solid #c8d2c8}
+nav strong,footer span{margin-right:auto}
+a{color:#126554;text-underline-offset:3px}
+h1{font-size:clamp(35px,5vw,56px);letter-spacing:-.055em;line-height:1.08;margin:34px 0 12px}
+h2{font-size:22px;letter-spacing:-.03em;margin:0}
+p{margin:8px 0;color:#46625b;max-width:760px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:20px 0}
+.card,section,aside{border:1px solid #ced9d2;border-radius:14px;background:white;padding:22px;min-width:0}
+.card{display:grid;grid-template-columns:auto 1fr;gap:12px;cursor:pointer}
+.card:has(:checked){border-color:#105845;box-shadow:inset 0 0 0 1px #105845;background:#eff8ef}
+input{accent-color:#105845;width:18px;height:18px;margin:5px 0}
+.card strong{display:block;font-size:19px}
+.card b{display:block;font-size:28px;letter-spacing:-.04em;margin:4px 0}
+small,.card span span{color:#46625b;font-size:14px}
+section label{display:block;margin:14px 0 0;font-size:14px;font-weight:600}
+select,button,.cta{font:inherit;padding:11px 14px;border:1px solid #b9c9c0;border-radius:8px;background:white;color:#124c40;cursor:pointer}
+select{display:block;font-size:16px;margin-top:4px;width:100%;font-weight:400;text-overflow:ellipsis}
+aside{background:#123c34;color:#fcfff8}
+aside p,aside small{color:#c5dcd2}
+aside strong{color:#c6f596}
+pre{font:14px/1.6 ui-monospace,monospace;color:#edfff7;white-space:pre-wrap;overflow-wrap:anywhere;padding:16px 0;border-block:1px solid #497168}
+.actions{gap:10px;font-size:14px;font-weight:600}
+.cta{background:#c6f596;border-color:#c6f596;text-decoration:none}
+button{background:none;color:#fff}
+button:hover,.cta:hover{outline:2px solid #fff}
+#status{display:block;margin-top:12px}
+@media(max-width:720px){.grid{grid-template-columns:1fr;gap:12px}.card,section,aside{padding:16px}nav{gap:10px}nav strong{width:100%}}
+</style>
+</head>
+<body>
+<main>
+<nav><strong>Norynta Runtime</strong><a href="./">Free trace analysis</a><a href="reconcile.html">Invoice matching</a></nav>
+<h1>Where is your AI spend going?</h1>
+<p>Investigate one bill or plan ongoing controls for an agent workflow. Compare the fees, then review a short email draft. No payment or subscription starts here.</p>
+<div class="grid" role="radiogroup" aria-label="Choose a service">
+<label class="card"><input type="radio" name="offer" value="audit" checked><span><strong>48-hour trace audit</strong><b>$999 <small>one time</small></b>
+<span>Find expensive retries and failed runs. Ask for a ranked breakdown of costs, supporting evidence and fixes to test.</span></span></label>
+<label class="card"><input type="radio" name="offer" value="pilot"><span><strong>Runtime design partner</strong><b>$499 <small>per month · proposed</small></b>
+<span>Plan a pilot for one recurring workflow. Agree on a budget, tool permissions and a way to measure blocked or missed calls.</span></span></label>
+</div>
+<div class="grid">
+<section>
+<h2>Describe one workflow</h2>
+<label>What do you want to resolve?
+<select id="need"><option>Unexpected costs on a bill</option><option>Repeated tool calls or failed runs</option><option>Budget overruns</option><option>Tool permissions</option><option>Ongoing controls after an audit</option></select></label>
+<label>Provider or billing system
+<select id="system"><option>Still evaluating</option><option>OpenAI</option><option>Anthropic</option><option>Google</option><option>Multiple providers</option><option>Salesforce</option><option>Intercom or Zendesk</option><option>Other</option></select></label>
+<label>Approximate monthly spend in USD
+<select id="spend"><option>Prefer to discuss privately</option><option>Under $1,000</option><option>$1,000 to under $5,000</option><option>$5,000 to under $25,000</option><option>$25,000 or more</option></select></label>
+<label>When do you need a decision?
+<select id="when"><option>Exploring options</option><option>Within a week</option><option>Within 30 days</option><option>Next quarter</option></select></label>
+</section>
+<aside>
+<h2>Review your inquiry</h2>
+<p id="economics"></p>
+<pre id="preview" aria-live="polite"></pre>
+<div class="actions"><a class="cta" id="draft">Open email draft</a><button type="button" id="copy">Copy text</button></div>
+<small id="status" role="status"></small>
+<small>Only you can send the draft. Leave out credentials, customer information, raw traces and invoices.</small>
+</aside>
+</div>
+<h2>What happens next?</h2>
+<p>Ask us to confirm availability, scope, data handling and timing before purchase. The audit and pilot are separate decisions. After an audit, use the results to decide whether a recurring control would pay for itself.</p>
+<footer><span>Prefer to try it yourself?</span><a href="https://github.com/norynta/agent-cost-audit/blob/main/sample_data/SYNTHETIC_REPORT.md">View a synthetic report</a><a href="https://github.com/norynta/agent-cost-audit">Try or star the project on GitHub</a></footer>
+<noscript>Enable JavaScript to preview a draft, or contact zach@norynta.com directly.</noscript>
+</main>
+<script>
+const byId = id => document.getElementById(id)
+const params = new URLSearchParams(location.search)
+const source = new Map([['invoice','Invoice match'],['demo','Trace demo'],['repo','GitHub']]).get(params.get('from')) || 'Website'
+if (params.get('offer') === 'pilot') document.querySelector('[value=pilot]').checked = true
+if (source === 'Trace demo') byId('need').selectedIndex = 1
+function render() {
+  const pilot = document.querySelector('[value=pilot]').checked
+  const subject = (pilot ? 'Runtime pilot inquiry' : 'Trace audit inquiry') + ' - ' + source
+  const body = [
+    pilot ? 'Please confirm pilot availability and scope at $499/month.' : 'Please confirm scope and timing for a $999 48-hour audit.',
+    '', 'Goal: ' + byId('need').value, 'System: ' + byId('system').value,
+    'Monthly spend: ' + byId('spend').value, 'Decision: ' + byId('when').value
+  ].join('\r\n')
+  byId('economics').textContent = pilot
+    ? 'The fee alone would require $499 in monthly value to break even. Allow for your integration costs too.'
+    : 'To cover the fee in a year, you would need $83.25 in monthly savings before implementation costs.'
+  byId('preview').textContent = 'To: zach@norynta.com\nSubject: ' + subject + '\n\n' + body
+  byId('draft').href = 'mailto:zach@norynta.com?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body)
+  byId('status').textContent = ''
+}
+document.addEventListener('change',render)
+window.addEventListener('pageshow',render)
+byId('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(byId('preview').textContent)
+    byId('status').textContent = 'Copied. Paste into your email app.'
+  } catch {
+    byId('status').textContent = 'Select and copy the draft above.'
+  }
+}
+render()
+</script>
+</body>
+</html>
