@@ -16,7 +16,7 @@ req_002,0.018
 
 The report separates price differences from duplicate IDs and missing records on either side. Only one-to-one matches count toward the net difference. Repeated IDs may reflect split charges. Check taxes, cached tokens, discounts and billing windows before disputing an invoice. This tool cannot reconcile aggregated invoices without request IDs.
 
-For a scoped [48-hour trace audit inquiry](mailto:zach@norynta.com?subject=Invoice%20match%20audit%20inquiry), describe the provider and the decision you need to make. Keep raw logs and keys private.
+[Scope a $999, 48-hour audit](https://norynta.github.io/agent-cost-audit/scope.html?from=repo) for a single bill or [explore a Runtime pilot](https://norynta.github.io/agent-cost-audit/scope.html?from=repo&offer=pilot) for recurring controls at a proposed $499/month. Check availability and scope before purchase. Each requires a separate decision. Keep logs and keys private.
 
 ## In-Line Runtime Circuit Breaker & Tool Firewall (`v0.4.0`)
 
@@ -95,22 +95,13 @@ agent-cost-audit demo
 
 ## GitHub Action Usage
 
-Use the bundled composite action (`action.yml`) in any repository:
+[Copy the budget check workflow](examples/agent-budget.yml) to `.github/workflows/agent-budget.yml` on your default branch. In **Actions**, choose **Agent cost check** and **Run workflow**. The example uses a pinned version of the action and bundled synthetic data. There is no model call or API key. Standard GitHub runner usage applies.
 
-```yaml
-- uses: actions/checkout@v4
-- uses: actions/setup-python@v5
-  with:
-    python-version: "3.11"
-- uses: ./
-  with:
-    trace-file: sample_data/synthetic_otel_7d.jsonl
-    format: jsonl
-    window-days: "7"
-    audit-fee: "999"
-```
+The seven-day fixture spends $113. A $120 limit passes. Lower `LIMIT_USD` to `"110"` to see the job fail. This checks observed spend after a run. For live controls see the proxy above.
 
-See `.github/workflows/agent-cost-audit.yml` for a complete CI workflow that auto-detects both standalone and monorepo (`work/agent-cost-audit/`) layouts.
+To check your own sanitized test fixture, check out your code before the audit step and set `trace-file` to your fixture path and `window-days` to its duration. The report includes identifiers in Actions logs and the job summary. Use only synthetic or sanitized records. Keep production traces local.
+
+If this helped, [star the project](https://github.com/norynta/agent-cost-audit) or [report an unsupported format with a synthetic example](https://github.com/norynta/agent-cost-audit/issues/new).
 
 ## Static Browser Demo
 
@@ -128,6 +119,6 @@ python3 -m unittest discover -s tests -p "test_*.py" -v
 ## Next Steps
 
 - **Pre-Audit MCP & Tool Guardrails:** Scan tool manifests in 10 seconds at [https://mcpgate.norynta.com](https://mcpgate.norynta.com) (`$49` Pro Pass / `$149/mo` Team Guard).
-- **48-Hour Deterministic Trace Audit:** `$999` flat fee with a **3x Fee Guarantee** (if we do not identify at least `$3,000/yr` in verifiable recoverable waste, 100% refund). Visit [https://mcpgate.norynta.com](https://mcpgate.norynta.com).
+- **48-Hour Deterministic Trace Audit:** `$999` flat fee with a **3x Fee Guarantee** (if we do not identify at least `$3,000/yr` in verifiable recoverable waste, 100% refund). [Discuss scope and terms](https://norynta.github.io/agent-cost-audit/scope.html?from=repo).
 
 > DISCLAIMER: Informational technical cost & reliability audit only. Not formal SOC 2, ISO 42001, AIUC-1 certification, legal, or accounting advice. All savings estimates are derived strictly from the submitted sample window and should be verified against your billing ledger before vendor dispute or config changes.
