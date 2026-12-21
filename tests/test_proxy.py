@@ -134,7 +134,7 @@ class TestProxyIntegration(unittest.TestCase):
         self.addCleanup(server.shutdown)
         return server, f"http://127.0.0.1:{port}"
 
-    def test_hard_budget_cap_blocks_before_upstream(self) -> None:
+    def test_spend_can_cross_threshold_before_next_request_is_blocked(self) -> None:
         # Each mock call costs $0.50 (100k in + 25k out on gpt-4o)
         with tempfile.TemporaryDirectory() as tmp:
             log_path = Path(tmp) / "proxy.jsonl"
@@ -162,6 +162,7 @@ class TestProxyIntegration(unittest.TestCase):
             self.assertEqual(ss, 200)
             self.assertEqual(stats["requests_total"], 3)
             self.assertEqual(stats["blocked_budget"], 1)
+            self.assertGreater(stats["total_cost_usd"], stats["max_cost_usd"])
             self.assertAlmostEqual(float(stats["total_cost_usd"]), 1.0, places=4)  # type: ignore[arg-type]
 
             # Verify JSONL receipts + compatibility with analyze_jsonl
@@ -245,6 +246,7 @@ class TestProxyIntegration(unittest.TestCase):
             self.assertIn("text/html", resp.headers.get("Content-Type", ""))
             html = resp.read().decode("utf-8")
             self.assertIn("Norynta Runtime", html)
+            self.assertIn("In-flight costs can exceed the threshold.", html)
             self.assertIn("/_norynta/stats", html)
             self.assertIn("https://mcpgate.norynta.com/", html)
 

@@ -1,6 +1,6 @@
 # Norynta AI — `agent-cost-audit` (`v0.4.0`)
 
-Zero-dependency Python 3.9+ stdlib-only **in-line AI-agent runtime circuit breaker, MCP/LLM tool firewall**, deterministic trace-cost CLI, GitHub Action, and self-contained browser demo. Stop runaway agent spend, retry loops, unauthorized tool calls, and false-positive resolution billing **before the invoice or damage hits**.
+Find repeated calls and failed runs in AI agent traces. The Python 3.9+ proxy can block repeated requests and unwanted tool calls. Use the CLI, GitHub Action or browser demo to investigate costs without sending traces to a model.
 
 [Explore a seven-day sample audit](https://norynta.com/pilots/agent-cost-audit/?utm_source=github&utm_medium=referral&utm_campaign=agent-cost-audit&utm_content=readme-v1). See why the tool flags $34 from two repeated CRM lookups and what to check before cutting retries.
 
@@ -45,8 +45,13 @@ docker build -t norynta-runtime .
 docker run -p 8787:8787 norynta-runtime --max-cost-usd 50 --block-tools "delete_*,drop_*,exec_*"
 ```
 
-What the runtime proxy enforces in real time:
-- **Hard Global & Per-Session Spend Caps** (`--max-cost-usd`, `--max-session-cost-usd` via `X-Norynta-Session`): blocks runaway spend with HTTP `429` (`norynta_budget_exceeded`) *before* the upstream call executes.
+### How spend thresholds work
+
+The proxy checks recorded spend before forwarding each request. It updates the total after receiving usage. At a $0.90 threshold, two $0.50 calls can both succeed. Recorded spend then reaches $1.00 and the third request returns HTTP `429` without reaching the provider. See the [local test](tests/test_proxy.py) for this example.
+
+In-flight requests can exceed the threshold. Missing usage or estimated pricing can make totals differ from the invoice. Totals are local to the running proxy and reset on restart. If your budget cannot be exceeded, use a separately enforced provider limit.
+
+- **Spend thresholds**. Set `--max-cost-usd` for this process or `--max-session-cost-usd` for each `X-Norynta-Session`. The corresponding responses use `norynta_budget_exceeded` and `norynta_session_budget_exceeded`.
 - **Runaway Retry / Loop Breaker** (`--max-retries`, `--loop-window-sec`): fingerprints identical prompts/tool calls and trips with HTTP `429` (`norynta_loop_detected`) instead of burning tokens in an infinite loop.
 - **MCP & LLM Tool-Execution Firewall** (`--block-tools`): blocks unauthorized MCP JSON-RPC `tools/call` requests *and* intercepts OpenAI `tool_calls` / Anthropic `tool_use` responses matching glob patterns with HTTP `403` (`norynta_tool_blocked`).
 - **Cryptographic JSONL Audit Trail** (`--log-file`): logs every allowed & blocked call with a `receipt_sha256`, directly auditable by `agent-cost-audit <log> --format jsonl`.

@@ -379,9 +379,9 @@
         <span class="brand-tag">Norynta Runtime v0.4.0 · In-Line Proxy &amp; 100% Client-Side Auditor</span>
         <h1>Find repeat charges and failed AI runs</h1>
         <p class="subtitle">
-          Drop-in <strong>in-line spend cap &amp; MCP/LLM tool firewall</strong> (<code>agent-cost-audit proxy --max-cost-usd 25 --block-tools "delete_*,exec_*"</code>) plus deterministic local audit for <strong>OTel / LangSmith JSONL</strong>,
+          Drop-in <strong>spend threshold &amp; MCP/LLM tool firewall</strong> (<code>agent-cost-audit proxy --max-cost-usd 25 --block-tools "delete_*,exec_*"</code>) plus deterministic local audit for <strong>OTel / LangSmith JSONL</strong>,
           <strong>Salesforce Agentforce Flex Credit CSV</strong>, and
-          <strong>Intercom Fin / Zendesk Resolution CSV</strong>. Your trace data never leaves this browser tab.
+          <strong>Intercom Fin / Zendesk Resolution CSV</strong>. The browser audit runs locally. The proxy checks recorded spend before the next request. In-flight costs can exceed the threshold.
         </p>
       </div>
       <div class="cta-box">
@@ -518,7 +518,7 @@
 
     <section class="footer-cta">
       <div>
-        <strong>What would prevent the next overrun?</strong>
+        <strong>How can you spot cost increases sooner?</strong>
         <div class="kpi-sub">
           Try a free budget check on synthetic traces or discuss a 48-hour audit and ongoing Runtime controls.
         </div>
