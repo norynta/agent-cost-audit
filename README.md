@@ -58,7 +58,21 @@ What the runtime proxy enforces in real time:
 
 ## Quickstart (Zero Dependencies)
 
-Run the bundled 60-second synthetic demo from anywhere inside this directory (no `pip install` required):
+### Install v0.4.0 from GitHub
+
+In a Python 3.9+ virtual environment, install the source archive pinned to the v0.4.0 release commit. This command works without a published PyPI package. The build uses setuptools.
+
+```bash
+python -m pip install "https://github.com/norynta/agent-cost-audit/archive/6d216cbe01f80d4ceb393409f401606c7324d28a.zip"
+agent-cost-audit --version
+agent-cost-audit demo --json
+```
+
+The demo reads bundled synthetic data. Expect seven records in four sessions. No API key or live billing account is required.
+
+### Run from a checkout
+
+Run the bundled synthetic demo in the repository root without installing:
 
 ```bash
 python3 -m agent_cost_audit demo
