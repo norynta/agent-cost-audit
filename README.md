@@ -62,7 +62,14 @@ What the runtime proxy enforces in real time:
 
 ### Install v0.4.0 from GitHub
 
-In a Python 3.9+ virtual environment, install the source archive pinned to the v0.4.0 release commit. This command works without a published PyPI package. The build uses setuptools.
+In a Python 3.9+ virtual environment, install the [prebuilt wheel](https://norynta.github.io/agent-cost-audit/downloads/0.4.0/agent_cost_audit-0.4.0-py3-none-any.whl). The command checks the file against the [release checksum](downloads/0.4.0/SHA256SUMS). It skips package indexes and dependency downloads.
+
+```bash
+python -m pip install --no-index --no-deps "https://norynta.github.io/agent-cost-audit/downloads/0.4.0/agent_cost_audit-0.4.0-py3-none-any.whl#sha256=d1e3959740b3bc493594084165ff636dd935a4f50cf11fc1cdfd80ee8cdd30e0"
+agent-cost-audit demo --json
+```
+
+Alternatively, build from the source archive pinned to the v0.4.0 release commit. This uses setuptools.
 
 ```bash
 python -m pip install "https://github.com/norynta/agent-cost-audit/archive/6d216cbe01f80d4ceb393409f401606c7324d28a.zip"
