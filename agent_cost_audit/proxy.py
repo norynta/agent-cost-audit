@@ -3,8 +3,8 @@ Norynta AI — In-Line Agent Runtime Circuit Breaker & Spend Proxy.
 
 Drop-in OpenAI/Anthropic-compatible HTTP reverse proxy with zero external
 dependencies (Python 3.9+ stdlib only):
-  1. Hard Spend Cap (--max-cost-usd, --max-session-cost-usd): blocks runaway
-     agent spend before the request reaches the upstream LLM API (HTTP 429).
+  1. Spend thresholds (--max-cost-usd, --max-session-cost-usd): reject later
+     requests (HTTP 429) when recorded spend reaches the threshold.
   2. Runaway Loop Circuit Breaker (--max-retries, --loop-window-sec): detects
      repeated identical prompts/tool loops and trips with HTTP 429.
   3. Deterministic JSONL Trace Log (--log-file): emits OTel-compatible JSONL
@@ -167,7 +167,7 @@ class GuardDecision:
 
 
 class BudgetGuard:
-    """Thread-safe runtime spend cap and runaway-loop circuit breaker."""
+    """Thread-safe runtime spend threshold and runaway-loop circuit breaker."""
 
     def __init__(self, config: ProxyConfig) -> None:
         self.config = config
@@ -186,7 +186,7 @@ class BudgetGuard:
         self._fp_last_cost: dict[str, float] = {}
 
     def check_request(self, session_id: str, path: str, payload: dict[str, Any]) -> GuardDecision:
-        """Check budget caps and runaway-loop rules before forwarding upstream."""
+        """Check recorded spend and runaway-loop rules before forwarding upstream."""
         now = time.time()
         fp = fingerprint_request(path, payload)
 
@@ -209,7 +209,7 @@ class BudgetGuard:
                     fingerprint=fp,
                 )
 
-            # 1. Global hard spend cap
+            # 1. Process spend threshold
             if (
                 self.config.max_cost_usd is not None
                 and self.total_cost_usd >= self.config.max_cost_usd
@@ -222,13 +222,13 @@ class BudgetGuard:
                     reason="budget_exceeded",
                     code="norynta_budget_exceeded",
                     message=(
-                        f"Norynta runtime budget cap reached: "
+                        f"Norynta runtime spend threshold reached: "
                         f"${self.total_cost_usd:.4f} >= ${self.config.max_cost_usd:.4f} max_cost_usd."
                     ),
                     fingerprint=fp,
                 )
 
-            # 2. Per-session hard spend cap
+            # 2. Per-session spend threshold
             sess_cost = self.session_costs.get(session_id, 0.0)
             if (
                 self.config.max_session_cost_usd is not None
@@ -242,7 +242,7 @@ class BudgetGuard:
                     reason="session_budget_exceeded",
                     code="norynta_session_budget_exceeded",
                     message=(
-                        f"Norynta session '{session_id}' budget cap reached: "
+                        f"Norynta session '{session_id}' spend threshold reached: "
                         f"${sess_cost:.4f} >= ${self.config.max_session_cost_usd:.4f}."
                     ),
                     fingerprint=fp,
@@ -373,7 +373,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;colo
     <div style="font-size:12px;color:var(--muted)">Polling <code>/_norynta/stats</code> every 2s</div>
   </div>
   <div class="grid">
-    <div class="card"><div class="k">Total Spend</div><div class="v" id="cost">$0.00</div><div class="bar"><div class="fill" id="bar"></div></div><div style="font-size:12px;color:var(--muted);margin-top:6px" id="cap">Cap: unlimited</div></div>
+    <div class="card"><div class="k">Recorded Spend</div><div class="v" id="cost">$0.00</div><div class="bar"><div class="fill" id="bar"></div></div><div style="font-size:12px;color:var(--muted);margin-top:6px" id="cap">No threshold configured</div><small>In-flight costs can exceed the threshold.</small></div>
     <div class="card"><div class="k">Estimated Saved</div><div class="v" style="color:var(--green)" id="saved">$0.00</div><div style="font-size:12px;color:var(--muted);margin-top:6px">Blocked before upstream</div></div>
     <div class="card"><div class="k">Loops Killed (429)</div><div class="v" style="color:var(--amber)" id="loops">0</div><div style="font-size:12px;color:var(--muted);margin-top:6px" id="budget">Budget blocks: 0</div></div>
     <div class="card"><div class="k">Tools Blocked (403)</div><div class="v" style="color:var(--red)" id="tools">0</div><div style="font-size:12px;color:var(--muted);margin-top:6px" id="reqs">Requests: 0</div></div>
@@ -386,8 +386,8 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;colo
   </div>
   <div class="card cta">
     <div>
-      <strong>Need org-wide spend caps, MCP lockfiles &amp; SHA-256 audit receipts?</strong>
-      <div style="font-size:13px;color:var(--muted)">Upgrade to MCPGate Team Guard ($149/mo) or Norynta Runtime Cloud ($499/mo).</div>
+      <strong>Need help reviewing team spending and tool policies?</strong>
+      <div style="font-size:13px;color:var(--muted)">Ask about MCPGate Team Guard ($149/mo) or a Runtime pilot ($499/mo).</div>
     </div>
     <a class="btn" href="https://mcpgate.norynta.com/?utm_source=runtime_ui&utm_medium=local_dashboard" target="_blank" rel="noopener">Open Norynta Control Plane &rarr;</a>
   </div>
@@ -406,11 +406,16 @@ async function tick(){
     document.getElementById('up').textContent = s.upstream_url || '-';
     document.getElementById('pat').textContent = (s.blocked_tool_patterns||[]).join(', ') || 'none';
     document.getElementById('uptime').textContent = (s.uptime_sec||0) + 's';
-    if(s.max_cost_usd){
-      const pct = Math.min(100, (Number(s.total_cost_usd||0) / Number(s.max_cost_usd)) * 100);
-      document.getElementById('bar').style.width = pct.toFixed(1) + '%';
-      document.getElementById('cap').textContent = 'Cap: $' + Number(s.max_cost_usd).toFixed(2) + ' (' + pct.toFixed(1) + '%)';
-    }
+    const total = Number(s.total_cost_usd || 0);
+    const limit = s.max_cost_usd;
+    const reached = limit != null && total >= limit;
+    const pct = limit == null ? 0 : reached ? 100 : 100 * total / limit;
+    document.getElementById('bar').style.width = pct.toFixed(1) + '%';
+    const usd = n => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 8 });
+    const status = reached ? (total > limit ? ' · ' + usd(total-limit) + ' over' : ' · reached') : '';
+    document.getElementById('cap').textContent = limit == null
+      ? 'No threshold configured'
+      : 'Threshold: ' + usd(limit) + status;
   }catch(e){}
 }
 tick(); setInterval(tick, 2000);

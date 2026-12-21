@@ -71,7 +71,7 @@ def _build_proxy_parser() -> argparse.ArgumentParser:
         prog="agent-cost-audit proxy",
         description=(
             "Start the zero-dependency in-line AI-agent runtime circuit breaker proxy "
-            "(hard spend caps, runaway loop blocking, SHA-256 JSONL receipts)."
+            "(recorded spend thresholds, runaway loop blocking, SHA-256 JSONL receipts)."
         ),
     )
     p.add_argument(
@@ -94,13 +94,13 @@ def _build_proxy_parser() -> argparse.ArgumentParser:
         "--max-cost-usd",
         type=float,
         default=None,
-        help="Hard global USD spend cap; requests beyond this return HTTP 429",
+        help="Block further requests at this recorded USD total. In-flight costs can exceed it.",
     )
     p.add_argument(
         "--max-session-cost-usd",
         type=float,
         default=None,
-        help="Hard per-session USD spend cap (keyed by X-Norynta-Session header)",
+        help="Recorded USD threshold per X-Norynta-Session. In-flight costs can exceed it.",
     )
     p.add_argument(
         "--max-retries",
