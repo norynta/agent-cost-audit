@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>AI invoice reconciliation · Norynta Runtime</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f1;color:#172f2a;font:16px/1.5 system-ui,sans-serif}
+main{width:min(1100px,92%);margin:auto;padding-bottom:40px}nav,.row,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+nav{padding:22px 0;border-bottom:1px solid #c8d2c8;font-size:14px}
+strong{font-weight:680}a{color:#126554;text-underline-offset:3px}
+.tag{font:12px ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;color:#346457}
+h1{font-size:clamp(34px,4.8vw,60px);letter-spacing:-.055em;margin:30px 0 12px;line-height:1.08}
+h2{font-size:21px;letter-spacing:-.025em;margin:0}
+p{margin:6px 0 14px;color:#47615b;max-width:760px}
+button,.cta,select{background:white;color:#124c40;border:1px solid #bccdc3;border-radius:8px;padding:10px 15px;font:600 14px system-ui;cursor:pointer;text-decoration:none}
+button:hover,select:hover,.cta:hover{box-shadow:0 0 0 2px #83c4ae}button:disabled{opacity:.5;cursor:default}
+.primary,.cta{background:#105845;color:white;border-color:#105845}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:16px 0}
+section,article{border:1px solid #d2dbd4;border-radius:14px;padding:20px;background:white;min-width:0}
+textarea{width:100%;height:123px;padding:12px;background:#f5f8f4;border:1px solid #ccd9cf;border-radius:7px;font:14px/1.65 ui-monospace,monospace;resize:vertical;white-space:pre}
+input{max-width:100%;margin:12px 0;font-size:14px}input::file-selector-button{cursor:pointer;background:#e3f1e9;border:0;padding:6px 10px;border-radius:6px;color:#104b3b}
+small,summary{font-size:14px;color:#48635c}summary{cursor:pointer;font-weight:600}details{margin:15px 0}
+code{overflow-wrap:anywhere}.actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#state{font-weight:600;font-size:14px;color:#89541c}#error{color:#a63326;font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:20px 0}
+.stats div{border-left:3px solid #9cc8b3;padding-left:12px;overflow-wrap:anywhere}
+.stats b{display:block;font-size:clamp(20px,2.4vw,29px);letter-spacing:-.025em}
+.scroll{overflow:auto;max-height:390px;margin-top:10px}table{width:100%;border-collapse:collapse;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
+th,td{padding:11px;text-align:right;border-bottom:1px solid #dfe5df}th{background:#eff4ee;position:sticky;top:0}th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}td:nth-child(2){color:#914918}tr.ok td:nth-child(2){color:#10634b}
+footer{padding:26px 0}footer p{max-width:650px}section{margin-top:15px}
+@media(max-width:680px){.grid{grid-template-columns:1fr;gap:12px}.stats{grid-template-columns:1fr 1fr}article,section{padding:14px}nav{font-size:13px}.actions{gap:8px}button,select{padding:10px}}
+</style>
+</head>
+<body>
+<main>
+<nav><strong>NORYNTA / RUNTIME</strong><span class="tag">Local processing · No uploads</span><a href="./">Trace cost audit ↗</a></nav>
+<h1>Check your AI bill by request.</h1>
+<p>Match your usage ledger against provider charges. Find missing records, repeated IDs and price differences before you investigate a bill.</p>
+<details><summary>Prepare two matching exports</summary>
+<p>Use the same time window, provider, account, and currency. Export one row per request from each system. Use an exact, case-sensitive common ID and a nonnegative USD amount with up to 9 decimals. Include only <code>request_id,cost_usd</code> in this order. Use simple unquoted CSV with letters, digits, dots, colons, underscores or hyphens in IDs. Omit prompts, keys and personal data. Limit 25,000 rows and 4 MiB per side.</p>
+<p>Use actual charges or label your internal estimate separately. Exclude taxes, credits, split charges and daily totals. Requests with duplicate IDs are held for review. Missing and duplicate rows are excluded from the matched difference. Differences alone do not establish overbilling.</p>
+</details>
+<div class="row"><span id="state">Synthetic example</span><div class="actions"><button id="demo">Load example</button><button id="clear">Clear both</button></div></div>
+<div class="grid">
+<article><h2><label for="left">1. Internal usage</label></h2><input type="file" aria-label="Internal CSV" id="lf" accept=".csv,text/csv"><textarea spellcheck="false" autocomplete="off" id="left" placeholder="request_id,cost_usd"></textarea></article>
+<article><h2><label for="right">2. Provider charges</label></h2><input type="file" aria-label="Provider CSV" id="rf" accept=".csv,text/csv"><textarea spellcheck="false" autocomplete="off" id="right" placeholder="request_id,cost_usd"></textarea></article>
+</div>
+<div class="actions"><button id="run" class="primary">Compare requests</button><button id="download" disabled>Download local report ↓</button><small>USD · exact decimal comparison</small></div>
+<div role="alert" id="error"></div>
+<section hidden id="results">
+<div class="row"><h2 id="heading" aria-live="polite">Results</h2><select id="filter" aria-label="Filter results"><option value="review">Needs review</option><option value="all">All requests</option><option>Price difference</option><option>Provider only</option><option>Internal only</option><option>Duplicate ID</option><option>Matched</option></select></div>
+<div class="stats" id="stats"></div>
+<small>Net difference = provider minus internal cost for IDs present exactly once on both sides. Positive means the provider amount is higher.</small>
+<div class="scroll"><table><thead><tr><th>Request ID</th><th>Finding</th><th>Internal</th><th>Provider</th><th>Difference</th></tr></thead><tbody id="rows"></tbody></table></div>
+<small id="count"></small>
+</section>
+<footer><div><h2>Need help tracing a discrepancy?</h2><p>Ask about the $999, 48-hour trace audit. Start with your billing system and the question you need answered. Keep raw logs and credentials private.</p><small>Opens an email draft to zach@norynta.com. No data is attached and no payment is taken.</small></div>
+<a class="cta" href="mailto:zach@norynta.com?subject=Invoice%20match%20%E2%80%94%20%24999%20trace%20audit%20inquiry&amp;body=Billing%20system%3A%20%0AQuestion%3A%20%0ATarget%20date%3A%20%0A">Request audit scope ↗</a></footer>
+</main>
+<script id="engine">
+'use strict';
+const scale=1000000000n, maxBytes=4*1024*1024;
+function parseCSV(text,side){
+  if(new TextEncoder().encode(text).length>maxBytes) throw Error(side+' exceeds 4 MiB.');
+  const lines=text.replace(/^\uFEFF/,'').trimEnd().split(/\r?\n/);
+  if(lines.shift()!=='request_id,cost_usd'||!lines.length) throw Error(side+' needs the header request_id,cost_usd and at least one row.');
+  if(lines.length>25000) throw Error(side+' exceeds 25,000 rows.');
+  const byId=new Map();
+  lines.forEach((line,i)=>{
+    const m=/^([a-zA-Z0-9_][a-zA-Z0-9_.:-]{0,127}),(\d{1,12})(?:\.(\d{1,9}))?$/.exec(line);
+    if(!m) throw Error(side+' row '+(i+2)+' is invalid. Check the ID and USD amount.');
+    const amount=BigInt(m[2])*scale+BigInt((m[3]||'').padEnd(9,'0'));
+    const old=byId.get(m[1]);
+    byId.set(m[1],{count:(old?.count||0)+1,total:(old?.total||0n)+amount});
+  });
+  return byId;
+}
+function decimal(n){
+  if(n===null)return '';
+  const a=n<0n?-n:n;
+  return (n<0n?'-':'')+String(a/scale)+'.'+String(a%scale).padStart(9,'0').replace(/0+$/,'').padEnd(2,'0');
+}
+function reconcile(internal,provider){
+  const left=parseCSV(internal,'Internal'), right=parseCSV(provider,'Provider');
+  let diff=0n, comparable=0, review=0;
+  const rows=[];
+  for(const id of new Set([...left.keys(),...right.keys()])){
+    const l=left.get(id),r=right.get(id);
+    let delta=null,reason;
+    if(l?.count>1||r?.count>1) reason='Duplicate ID';
+    else if(!l) reason='Provider only';
+    else if(!r) reason='Internal only';
+    else {
+      comparable++;
+      delta=r.total-l.total;
+      diff+=delta;
+      reason=delta===0n?'Matched':'Price difference';
+    }
+    if(reason!=='Matched')review++;
+    rows.push({id,reason,internal:decimal(l?.total??null),provider:decimal(r?.total??null),difference:decimal(delta),internal_rows:l?.count||0,provider_rows:r?.count||0});
+  }
+  return {rows,comparable,review,difference:decimal(diff)};
+}
+</script>
+<script>
+const el=id=>document.getElementById(id);
+let report=null, sample=false;
+const revisions={left:0,right:0};
+function invalidate(){
+  report=null;el('download').disabled=true;el('results').hidden=true;
+  el('rows').replaceChildren();el('stats').replaceChildren();el('error').textContent='';
+  el('state').textContent=sample?'Synthetic example':'Your local inputs';
+}
+function reset(){
+  for(const [id,f] of [['left','lf'],['right','rf']]){
+    revisions[id]++;el(id).value='';el(f).value='';
+  }
+  sample=false;invalidate();
+}
+function startEdit(id){
+  if(sample){
+    const other=id==='left'?'right':'left';
+    el(other).value='';sample=false;
+  }
+  revisions[id]++;invalidate();
+}
+for(const [id,f] of [['left','lf'],['right','rf']]){
+  el(id).oninput=()=>{startEdit(id);el(f).value=''};
+  el(f).onchange=async()=>{
+    const file=el(f).files[0];if(!file)return;
+    startEdit(id);el(id).value='';
+    const rev=revisions[id];
+    try{
+      if(file.size>maxBytes)throw Error('File exceeds 4 MiB.');
+      const text=await file.text();
+      if(revisions[id]===rev){el(id).value=text;invalidate()}
+    }catch(e){if(revisions[id]===rev)el('error').textContent=e.message}
+  };
+}
+function render(){
+  const mode=el('filter').value;
+  const rows=report.rows.filter(r=>mode==='all'||(mode==='review'?r.reason!=='Matched':r.reason===mode));
+  el('rows').replaceChildren();
+  for(const r of rows.slice(0,250)){
+    const tr=el('rows').insertRow();if(r.reason==='Matched')tr.className='ok';
+    const cell=(value,n)=>value===''?'—':value+(n>1?' ('+n+' rows)':'');
+    for(const value of [r.id,r.reason,cell(r.internal,r.internal_rows),cell(r.provider,r.provider_rows),cell(r.difference,1)])tr.insertCell().textContent=value;
+  }
+  el('count').textContent=rows.length?'Showing '+Math.min(rows.length,250)+' of '+rows.length+' in this view. Download includes all IDs and row counts.':'No requests in this view.';
+}
+function run(){
+  invalidate();
+  try{report=reconcile(el('left').value,el('right').value)}
+  catch(e){el('error').textContent=e.message;return}
+  el('heading').textContent=sample?'Example results':'Comparison results';
+  for(const [label,value] of [['Unique IDs',report.rows.length],['Comparable',report.comparable],['Needs review',report.review],['Net difference',report.comparable?'$'+report.difference:'—']]){
+    const box=document.createElement('div'),title=document.createElement('small'),n=document.createElement('b');
+    title.textContent=label;n.textContent=value;box.append(title,n);el('stats').append(box);
+  }
+  el('filter').value=report.review?'review':'all';render();
+  el('results').hidden=false;el('download').disabled=false;
+}
+function example(){
+  reset();sample=true;
+  el('left').value='request_id,cost_usd\nreq_101,0.031\nreq_102,1.20\nreq_103,0.05\nreq_104,0.15\nreq_105,0.80';
+  el('right').value='request_id,cost_usd\nreq_101,0.031\nreq_102,1.85\nreq_103,0.05\nreq_103,0.05\nreq_105,0.70\nreq_106,1.10';
+  run();
+}
+el('download').onclick=()=>{
+  if(!report)return;
+  const data=JSON.stringify({synthetic:sample,currency:'USD',...report},null,2);
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));
+  a.download=(sample?'example-':'')+'norynta-comparison.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+el('demo').onclick=example;el('run').onclick=run;el('clear').onclick=reset;el('filter').onchange=render;
+example();
+</script>
+</body>
+</html>
