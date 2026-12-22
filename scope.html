@@ -68,15 +68,15 @@ button:hover,.cta:hover{outline:2px solid #fff}
 <h2>Review your inquiry</h2>
 <p id="economics"></p>
 <pre id="preview" aria-live="polite"></pre>
-<div class="actions"><a class="cta" id="draft">Open email draft</a><button type="button" id="copy">Copy text</button></div>
+<div class="actions"><a class="cta" id="pay" href="https://buy.stripe.com/00w28rdrP85h8mSaoC8Vi09" target="_blank" rel="noopener noreferrer">Pay now via Stripe ($999)</a><a class="cta" id="draft" style="background:none;color:#fff;border-color:#b9c9c0">Open email draft</a><button type="button" id="copy">Copy text</button></div>
 <small id="status" role="status"></small>
-<small>Only you can send the draft. Leave out credentials, customer information, raw traces and invoices.</small>
+<small>Direct checkout uses Stripe-hosted billing for Norynta, Inc. Or email zach@norynta.com to confirm scope first. Leave out credentials, customer information, raw traces and invoices.</small>
 </aside>
 </div>
 <h2>What happens next?</h2>
-<p>Ask us to confirm availability, scope, data handling and timing before purchase. The audit and pilot are separate decisions. After an audit, use the results to decide whether a recurring control would pay for itself.</p>
+<p>Start checkout directly via Stripe or email us to confirm availability, scope, data handling and timing first. The audit and Runtime plan are separate decisions. After an audit, use the results to decide whether ongoing runtime controls pay for themselves.</p>
 <footer><span>Prefer to try it yourself?</span><a href="https://github.com/norynta/agent-cost-audit/blob/main/sample_data/SYNTHETIC_REPORT.md">View a synthetic report</a><a href="https://github.com/norynta/agent-cost-audit">Try or star the project on GitHub</a></footer>
-<noscript>Enable JavaScript to preview a draft, or contact zach@norynta.com directly.</noscript>
+<noscript>Enable JavaScript to preview a draft, or checkout directly via Stripe: https://buy.stripe.com/00w28rdrP85h8mSaoC8Vi09 ($999 audit) or https://buy.stripe.com/aFadR93Rf1GT9qW1S68Vi08 ($499/mo Runtime).</noscript>
 </main>
 <script>
 const byId = id => document.getElementById(id)
@@ -96,6 +96,8 @@ function render() {
     ? 'The fee alone would require $499 in monthly value to break even. Allow for your integration costs too.'
     : 'To cover the fee in a year, you would need $83.25 in monthly savings before implementation costs.'
   byId('preview').textContent = 'To: zach@norynta.com\nSubject: ' + subject + '\n\n' + body
+  byId('pay').href = pilot ? 'https://buy.stripe.com/aFadR93Rf1GT9qW1S68Vi08' : 'https://buy.stripe.com/00w28rdrP85h8mSaoC8Vi09'
+  byId('pay').textContent = pilot ? 'Start Runtime Cloud via Stripe ($499/mo)' : 'Order Trace Audit via Stripe ($999)'
   byId('draft').href = 'mailto:zach@norynta.com?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body)
   byId('status').textContent = ''
 }

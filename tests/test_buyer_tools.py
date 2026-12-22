@@ -38,5 +38,7 @@ class BuyerTools(unittest.TestCase):
         self.assertIn("connect-src 'none'", html)
         self.assertIn("form-action 'none'", html)
         self.assertIn("mailto:zach@norynta.com?", html)
-        for forbidden in ["<textarea", "<form", "fetch(", "localStorage", "buy.stripe.com"]:
+        self.assertIn("https://buy.stripe.com/00w28rdrP85h8mSaoC8Vi09", html)
+        self.assertIn("https://buy.stripe.com/aFadR93Rf1GT9qW1S68Vi08", html)
+        for forbidden in ["<textarea", "<form", "fetch(", "localStorage"]:
             self.assertNotIn(forbidden, html)
