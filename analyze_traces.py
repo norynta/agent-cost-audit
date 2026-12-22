@@ -28,6 +28,7 @@ from agent_cost_audit import (
     evaluate_dec29_stop_rule,
     get_sample_trace_path,
     main,
+    render_badge_svg,
     render_json,
     render_markdown,
 )

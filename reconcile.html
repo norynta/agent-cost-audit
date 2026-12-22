@@ -48,7 +48,7 @@ footer{padding:26px 0}footer p{max-width:650px}section{margin-top:15px}
 <article><h2><label for="left">1. Internal usage</label></h2><input type="file" aria-label="Internal CSV" id="lf" accept=".csv,text/csv"><textarea spellcheck="false" autocomplete="off" id="left" placeholder="request_id,cost_usd"></textarea></article>
 <article><h2><label for="right">2. Provider charges</label></h2><input type="file" aria-label="Provider CSV" id="rf" accept=".csv,text/csv"><textarea spellcheck="false" autocomplete="off" id="right" placeholder="request_id,cost_usd"></textarea></article>
 </div>
-<div class="actions"><button id="run" class="primary">Compare requests</button><button id="download" disabled>Download local report ↓</button><small>USD · exact decimal comparison</small></div>
+<div class="actions"><button id="run" class="primary">Compare requests</button><button id="download" disabled>Download local report ↓</button><button id="copy-summary" disabled>Copy aggregate summary</button><a id="share-x" class="cta" href="https://x.com/intent/tweet" target="_blank" rel="noopener noreferrer" hidden>Share summary on X</a><small>USD · exact decimal comparison</small></div>
 <div role="alert" id="error"></div>
 <section hidden id="results">
 <div class="row"><h2 id="heading" aria-live="polite">Results</h2><select id="filter" aria-label="Filter results"><option value="review">Needs review</option><option value="all">All requests</option><option>Price difference</option><option>Provider only</option><option>Internal only</option><option>Duplicate ID</option><option>Matched</option></select></div>
@@ -110,7 +110,7 @@ const el=id=>document.getElementById(id);
 let report=null, sample=false;
 const revisions={left:0,right:0};
 function invalidate(){
-  report=null;el('download').disabled=true;el('results').hidden=true;
+  report=null;el('download').disabled=true;el('copy-summary').disabled=true;el('share-x').hidden=true;el('results').hidden=true;
   el('rows').replaceChildren();el('stats').replaceChildren();el('error').textContent='';
   el('state').textContent=sample?'Synthetic example':'Your local inputs';
 }
@@ -161,7 +161,15 @@ function run(){
     title.textContent=label;n.textContent=value;box.append(title,n);el('stats').append(box);
   }
   el('filter').value=report.review?'review':'all';render();
-  el('results').hidden=false;el('download').disabled=false;
+  el('results').hidden=false;el('download').disabled=false;el('copy-summary').disabled=false;
+  const shareText=buildShareSummary();
+  el('share-x').href='https://x.com/intent/tweet?text='+encodeURIComponent(shareText);
+  el('share-x').hidden=false;
+}
+function buildShareSummary(){
+  if(!report)return '';
+  const diff=report.comparable?'$'+report.difference:'N/A';
+  return 'Reconciled '+report.rows.length+' AI billing requests offline with Norynta Runtime: '+report.review+' flagged for review, net diff '+diff+'. Zero data uploaded: https://norynta.github.io/agent-cost-audit/reconcile.html';
 }
 function example(){
   reset();sample=true;
@@ -174,6 +182,12 @@ el('download').onclick=()=>{
   const data=JSON.stringify({synthetic:sample,currency:'USD',...report},null,2);
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));
   a.download=(sample?'example-':'')+'norynta-comparison.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+el('copy-summary').onclick=async()=>{
+  if(!report)return;
+  const txt=buildShareSummary();
+  try{await navigator.clipboard.writeText(txt);el('copy-summary').textContent='Copied summary';setTimeout(()=>el('copy-summary').textContent='Copy aggregate summary',1600);}
+  catch(_){el('error').textContent='Clipboard unavailable; use Share summary on X.';}
 };
 el('demo').onclick=example;el('run').onclick=run;el('clear').onclick=reset;el('filter').onchange=render;
 example();
