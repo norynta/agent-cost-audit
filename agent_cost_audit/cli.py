@@ -14,6 +14,7 @@ from .analyzer import (
     analyze_jsonl,
     analyze_resolution_csv,
     get_sample_trace_path,
+    render_badge_svg,
     render_json,
     render_markdown,
 )
@@ -49,6 +50,12 @@ def _add_common_options(parser: argparse.ArgumentParser, *, default_label: str =
         type=Path,
         default=None,
         help="Optional path to write JSON summary",
+    )
+    parser.add_argument(
+        "--out-badge",
+        type=Path,
+        default=None,
+        help="Optional path to write a shareable SVG audit badge",
     )
     parser.add_argument(
         "--json",
@@ -172,6 +179,7 @@ def _emit_outputs(
     label: str,
     out_md: Path | None,
     out_json: Path | None,
+    out_badge: Path | None = None,
     json_stdout: bool,
 ) -> None:
     md = render_markdown(summary, label=label)
@@ -186,6 +194,11 @@ def _emit_outputs(
         if out_json.parent and not out_json.parent.exists():
             out_json.parent.mkdir(parents=True, exist_ok=True)
         out_json.write_text(json_str, encoding="utf-8")
+
+    if out_badge is not None:
+        if out_badge.parent and not out_badge.parent.exists():
+            out_badge.parent.mkdir(parents=True, exist_ok=True)
+        out_badge.write_text(render_badge_svg(summary, label=label), encoding="utf-8")
 
     if json_stdout:
         sys.stdout.write(json_str)
@@ -260,6 +273,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             label=args.label,
             out_md=args.out_md,
             out_json=args.out_json,
+            out_badge=args.out_badge,
             json_stdout=args.json,
         )
     except (ValueError, OSError) as exc:

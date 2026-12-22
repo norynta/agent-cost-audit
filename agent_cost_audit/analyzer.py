@@ -630,3 +630,50 @@ def evaluate_48h_robotics_gate(
         "labs_demand_interest": labs_demand_interest,
         "labs_contacted": labs_contacted,
     }
+
+
+def _xml_escape(text: str) -> str:
+    return (
+        str(text)
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+        .replace("'", "&#39;")
+    )
+
+
+def render_badge_svg(summary: AuditSummary, *, label: str = "") -> str:
+    """Render a zero-dependency flat SVG badge summarizing the audit for READMEs/reports."""
+    left_text = (label.strip() if label and label.strip() else "Norynta Runtime")[:40]
+    monthly = summary.annualized_recoverable_usd / 12.0
+    if monthly >= 1.0:
+        right_text = f"${monthly:,.0f}/mo recoverable"
+        right_color = "#105845"
+    elif summary.recoverable_waste_usd > 0:
+        right_text = f"${summary.recoverable_waste_usd:,.2f} recoverable"
+        right_color = "#105845"
+    else:
+        right_text = "Spend Guard Verified"
+        right_color = "#126554"
+
+    left_w = max(96, len(left_text) * 7 + 18)
+    right_w = max(124, len(right_text) * 7 + 18)
+    total_w = left_w + right_w
+    left_x = left_w / 2.0
+    right_x = left_w + right_w / 2.0
+    title = _xml_escape(f"{left_text}: {right_text}")
+    left_esc = _xml_escape(left_text)
+    right_esc = _xml_escape(right_text)
+
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{total_w}" height="24" role="img" aria-label="{title}">'
+        f"<title>{title}</title>"
+        f'<rect width="{left_w}" height="24" rx="4" fill="#172f2a"/>'
+        f'<rect x="{left_w - 4}" width="{right_w + 4}" height="24" rx="4" fill="{right_color}"/>'
+        f'<rect x="{left_w - 4}" width="4" height="24" fill="{right_color}"/>'
+        f'<g fill="#ffffff" text-anchor="middle" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11" font-weight="600">'
+        f'<text x="{left_x:.1f}" y="16">{left_esc}</text>'
+        f'<text x="{right_x:.1f}" y="16">{right_esc}</text>'
+        f"</g></svg>\n"
+    )

@@ -22,6 +22,7 @@ from .analyzer import (
     evaluate_48h_robotics_gate,
     evaluate_dec29_stop_rule,
     get_sample_trace_path,
+    render_badge_svg,
     render_json,
     render_markdown,
 )
@@ -58,6 +59,7 @@ __all__ = [
     "create_proxy_server",
     "estimate_cost_usd",
     "evaluate_48h_demand_gate",
+    "render_badge_svg",
     "evaluate_48h_robotics_gate",
     "evaluate_dec29_stop_rule",
     "extract_usage",
