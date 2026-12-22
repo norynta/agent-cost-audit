@@ -130,9 +130,11 @@ python3 -m unittest -v test_analyze_traces.py
 python3 -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-## Next Steps
+## Next Steps & Direct Checkout
 
-- **Pre-Audit MCP & Tool Guardrails:** Scan tool manifests in 10 seconds at [https://mcpgate.norynta.com](https://mcpgate.norynta.com) (`$49` Pro Pass / `$149/mo` Team Guard).
-- **48-Hour Deterministic Trace Audit:** `$999` flat fee with a **3x Fee Guarantee** (if we do not identify at least `$3,000/yr` in verifiable recoverable waste, 100% refund). [Discuss scope and terms](https://norynta.github.io/agent-cost-audit/scope.html?from=repo).
+- **Norynta Runtime Team Cloud (`$499/mo`):** Org-wide budget circuit breakers, MCP tool firewall, and CI/CD policy locks. [Start via Stripe](https://buy.stripe.com/aFadR93Rf1GT9qW1S68Vi08) or [scope a pilot](https://norynta.github.io/agent-cost-audit/scope.html?from=repo&offer=pilot).
+- **48-Hour Deterministic Trace Audit (`$999` one-time):** Ranked waste breakdown with cryptographic proof and a **3x Fee Guarantee** (100% refund if we do not identify at least `$3,000/yr` in verifiable recoverable waste). [Order via Stripe](https://buy.stripe.com/00w28rdrP85h8mSaoC8Vi09) or [discuss scope](https://norynta.github.io/agent-cost-audit/scope.html?from=repo).
+- **Agent Release Comparison (`$399` one-time):** Side-by-side cost, latency, and tool-call diff across two agent releases. [Order via Stripe](https://buy.stripe.com/00wbJ1drP99leLg2Wa8Vi0b).
+- **Pre-Audit MCP & Tool Guardrails:** Scan tool manifests in 10 seconds at [https://mcpgate.norynta.com](https://mcpgate.norynta.com).
 
 > DISCLAIMER: Informational technical cost & reliability audit only. Not formal SOC 2, ISO 42001, AIUC-1 certification, legal, or accounting advice. All savings estimates are derived strictly from the submitted sample window and should be verified against your billing ledger before vendor dispute or config changes.
