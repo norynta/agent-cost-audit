@@ -69,6 +69,14 @@ class TestShareBadge(unittest.TestCase):
         self.assertIn("connect-src 'none'", page)
         self.assertTrue(get_sample_trace_path().is_file())
 
+    def test_index_html_has_viral_badge_download_and_share_controls(self):
+        page = (Path(__file__).resolve().parents[1] / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="btn-download-badge"', page)
+        self.assertIn('id="btn-share-x"', page)
+        self.assertIn("function renderBadgeSvg(", page)
+        self.assertIn("./scope.html?from=demo", page)
+        self.assertNotIn("buy.stripe.com", page)
+
 
 if __name__ == "__main__":
     unittest.main()
