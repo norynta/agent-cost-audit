@@ -409,6 +409,8 @@
           <button type="button" class="btn btn-primary" id="btn-run-audit">Run 60s Audit</button>
           <button type="button" class="btn" id="btn-download-md">Download Markdown</button>
           <button type="button" class="btn" id="btn-download-json">Download JSON</button>
+          <button type="button" class="btn" id="btn-download-badge">Download SVG Badge</button>
+          <a class="btn" id="btn-share-x" href="https://x.com/intent/tweet" target="_blank" rel="noopener noreferrer">Share on X</a>
         </div>
       </div>
 
@@ -518,14 +520,15 @@
 
     <section class="footer-cta">
       <div>
-        <strong>How can you spot cost increases sooner?</strong>
+        <strong>Stop runaway AI agent spend before the invoice hits</strong>
         <div class="kpi-sub">
-          Try a free budget check on synthetic traces or discuss a 48-hour audit and ongoing Runtime controls.
+          Order a deterministic $999 48-hour trace audit (3x savings guarantee) or deploy $499/mo Norynta Runtime spend controls.
         </div>
       </div>
       <div class="cta-actions">
-        <a class="btn btn-primary" href="https://github.com/norynta/agent-cost-audit#github-action-usage">Try the GitHub Action</a>
-        <a class="btn" href="./scope.html?from=demo">Compare audit and pilot</a>
+        <a class="btn btn-primary" href="./scope.html?from=demo">Order $999 48h Trace Audit</a>
+        <a class="btn" href="./scope.html?from=demo&amp;offer=pilot">Start $499/mo Runtime Cloud</a>
+        <a class="btn" href="https://github.com/norynta/agent-cost-audit#github-action-usage">Try the GitHub Action</a>
       </div>
     </section>
   </div>
@@ -1223,6 +1226,10 @@
           document.getElementById("kpi-annual").textContent = fmtMoney(s.annualized_recoverable_usd, 2) + "/yr";
           document.getElementById("meta-format").textContent = s.source_format;
           document.getElementById("exec-time").textContent = "Computed in " + elapsedMs.toFixed(2) + " ms";
+          var shareLink = document.getElementById("btn-share-x");
+          if (shareLink) {
+            shareLink.href = "https://x.com/intent/tweet?text=" + encodeURIComponent(buildDemoShareText(s));
+          }
 
           var badge = document.getElementById("kpi-badge");
           if (s.passes_3x_fee_bar) {
@@ -1362,10 +1369,52 @@
             triggerDownload("agent-cost-audit-report.md", renderMarkdown(lastSummary, labelEl.value), "text/markdown;charset=utf-8");
           }
         });
+        function xmlEscape(str) {
+          return String(str)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+        }
+
+        function renderBadgeSvg(s, label) {
+          var leftText = (label && label.trim() ? label.trim() : "Norynta Runtime").slice(0, 40);
+          var monthly = s.annualized_recoverable_usd / 12.0;
+          var rightText = monthly >= 1.0
+            ? "$" + Math.round(monthly).toLocaleString("en-US") + "/mo recoverable"
+            : (s.recoverable_waste_usd > 0 ? "$" + s.recoverable_waste_usd.toFixed(2) + " recoverable" : "Spend Guard Verified");
+          var rightColor = s.recoverable_waste_usd > 0 ? "#105845" : "#126554";
+          var leftW = Math.max(96, leftText.length * 7 + 18);
+          var rightW = Math.max(124, rightText.length * 7 + 18);
+          var totalW = leftW + rightW;
+          var title = xmlEscape(leftText + ": " + rightText);
+          return '<svg xmlns="http://www.w3.org/2000/svg" width="' + totalW + '" height="24" role="img" aria-label="' + title + '">' +
+            "<title>" + title + "</title>" +
+            '<rect width="' + leftW + '" height="24" rx="4" fill="#172f2a"/>' +
+            '<rect x="' + (leftW - 4) + '" width="' + (rightW + 4) + '" height="24" rx="4" fill="' + rightColor + '"/>' +
+            '<rect x="' + (leftW - 4) + '" width="4" height="24" fill="' + rightColor + '"/>' +
+            '<g fill="#ffffff" text-anchor="middle" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11" font-weight="600">' +
+            '<text x="' + (leftW / 2).toFixed(1) + '" y="16">' + xmlEscape(leftText) + "</text>" +
+            '<text x="' + (leftW + rightW / 2).toFixed(1) + '" y="16">' + xmlEscape(rightText) + "</text>" +
+            "</g></svg>\n";
+        }
+
+        function buildDemoShareText(s) {
+          var pct = s.total_spend_usd > 0 ? ((s.recoverable_waste_usd / s.total_spend_usd) * 100.0).toFixed(1) : "0.0";
+          return "Audited AI agent traces locally with Norynta Runtime: " + pct + "% recoverable waste (" + fmtMoney(s.annualized_recoverable_usd, 0) + "/yr annualized). Zero data uploaded: https://norynta.github.io/agent-cost-audit/";
+        }
+
         document.getElementById("btn-download-json").addEventListener("click", function () {
           runCurrentAudit();
           if (lastSummary) {
             triggerDownload("agent-cost-audit-report.json", JSON.stringify(lastSummary, null, 2) + "\n", "application/json;charset=utf-8");
+          }
+        });
+        document.getElementById("btn-download-badge").addEventListener("click", function () {
+          runCurrentAudit();
+          if (lastSummary) {
+            triggerDownload("norynta-runtime-badge.svg", renderBadgeSvg(lastSummary, labelEl.value), "image/svg+xml;charset=utf-8");
           }
         });
 
