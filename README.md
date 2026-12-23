@@ -65,6 +65,15 @@ In-flight requests can exceed the threshold. Missing usage or estimated pricing 
 
 ## Quickstart (Zero Dependencies)
 
+### Install from PyPI
+
+In a Python 3.9+ virtual environment:
+
+```bash
+python -m pip install agent-cost-audit
+agent-cost-audit demo --json
+```
+
 ### Install v0.4.0 from GitHub
 
 In a Python 3.9+ virtual environment, install the [prebuilt wheel](https://norynta.github.io/agent-cost-audit/downloads/0.4.0/agent_cost_audit-0.4.0-py3-none-any.whl). The command checks the file against the [release checksum](downloads/0.4.0/SHA256SUMS). It skips package indexes and dependency downloads.
