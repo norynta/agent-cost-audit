@@ -1,4 +1,4 @@
-# Norynta AI — `agent-cost-audit` (`v0.4.0`)
+# Norynta AI — `agent-cost-audit` (`v0.5.0`)
 
 Find repeated calls and failed runs in AI agent traces. The Python 3.9+ proxy can block repeated requests and unwanted tool calls. Use the CLI, GitHub Action or browser demo to investigate costs without sending traces to a model.
 
@@ -56,6 +56,42 @@ In-flight requests can exceed the threshold. Missing usage or estimated pricing 
 - **MCP & LLM Tool-Execution Firewall** (`--block-tools`): blocks unauthorized MCP JSON-RPC `tools/call` requests *and* intercepts OpenAI `tool_calls` / Anthropic `tool_use` responses matching glob patterns with HTTP `403` (`norynta_tool_blocked`).
 - **Cryptographic JSONL Audit Trail** (`--log-file`): logs every allowed & blocked call with a `receipt_sha256`, directly auditable by `agent-cost-audit <log> --format jsonl`.
 - **Live Telemetry**: `GET http://127.0.0.1:8787/_norynta/stats` reports live spend, blocked loops, blocked tools, and estimated dollars saved.
+
+## Spending limits for agents that pay with x402
+
+The x402 Python SDK caps each payment at $1 by default. It has no daily or total budget, so an agent in a loop can keep paying. `PaymentGuard` adds those limits and checks them before the wallet signs.
+
+```bash
+python -m pip install "agent-cost-audit[x402]" "x402[evm,httpx]"   # Python 3.10+
+```
+
+```python
+from agent_cost_audit.payments import PaymentGuard, PaymentPolicy
+
+guard = PaymentGuard("payments.db", PaymentPolicy(
+    max_per_payment_usd="0.10",
+    max_per_day_usd="5",            # rolling 24 hours
+    max_total_usd="50",
+    allowed_payees=("0xSellerAddress",),  # leave out to allow any seller
+))
+guard.attach(x402_client)           # your x402Client or x402ClientSync
+```
+
+A refused payment raises the SDK's `PaymentAbortedError` with the reason, such as `daily_limit_exceeded`. Nothing is signed.
+
+```bash
+agent-cost-audit payments payments.db   # spend, payees, refusals, tamper check
+```
+
+What to know before you rely on it:
+
+- **Signed counts as spent.** A seller can collect a signed payment until it expires, even after returning an error. The budget is given back only if signing itself failed.
+- **USDC only by default**, on Base, Ethereum, Avalanche and Solana. Other tokens, `upto` and batch payments, Permit2 transfers and authorizations longer than one hour are refused.
+- **One ledger file per wallet, on a local disk.** Processes sharing the file share the budget. Deleting the file resets it, so keep it where the agent cannot write.
+- **It guards the client you attach it to.** Code that can reach the wallet key directly can bypass it. Keep only what you can afford to lose in an agent's wallet.
+- **The tamper check** finds edited or removed rows. It cannot tell if the newest rows were cut off or the file was rebuilt. Save the reported `head` value elsewhere to catch that.
+
+It holds no keys, moves no money and sends nothing to Norynta.
 
 ## Supported Formats
 

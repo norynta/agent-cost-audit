@@ -30,6 +30,13 @@ jobs:
           python3 -m unittest -v test_analyze_traces.py
           python3 -m unittest discover -s tests -p "test_*.py" -v
 
+      - name: Test the payment guard against the real x402 SDK
+        run: |
+          set -euo pipefail
+          python3 -m pip install -q 'x402[evm,svm,httpx]==2.32.0'
+          cd "$PACKAGE_ROOT"
+          python3 -m unittest tests.test_payments -v
+
       - name: Run 60-second demo trace audit
         run: |
           set -euo pipefail
