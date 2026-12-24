@@ -5,7 +5,7 @@ Runtime proxy. Everything the agent sees is synthetic and deterministic. Only th
 varies. See README.md for the plan, which was written before the main run.
 
     pip install anthropic
-    agent-cost-audit proxy --port 8787 --upstream https://api.anthropic.com
+    agent-cost-audit proxy --port 8787 --upstream https://api.anthropic.com --max-retries 3
     python run.py --arm direct  --base-url https://api.anthropic.com --out results.jsonl
     python run.py --arm runtime --base-url http://127.0.0.1:8787     --out results.jsonl
 """

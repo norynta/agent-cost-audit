@@ -218,7 +218,7 @@ class ProxyConfig:
     port: int = 8787
     max_cost_usd: float | None = None
     max_session_cost_usd: float | None = None
-    max_retries: int = 3
+    max_retries: int = 10
     loop_window_sec: float = 300.0
     timeout_sec: float = 120.0
     log_file: Path | None = None
@@ -644,7 +644,11 @@ def _make_handler(guard: BudgetGuard) -> type[BaseHTTPRequestHandler]:
                             "message": decision.message,
                         }
                     },
-                    extra_headers={"X-Norynta-Blocked": decision.reason},
+                    extra_headers={
+                        "X-Norynta-Blocked": decision.reason,
+                        # The OpenAI and Anthropic SDKs would otherwise resend a blocked call.
+                        "X-Should-Retry": "false",
+                    },
                 )
                 return
 

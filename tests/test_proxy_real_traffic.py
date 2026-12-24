@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from agent_cost_audit.analyzer import MODEL_PRICING_PER_1M, analyze_jsonl_text
+from agent_cost_audit.cli import _build_proxy_parser
 from agent_cost_audit.proxy import (
     BudgetGuard,
     ProxyConfig,
@@ -197,6 +198,22 @@ class PriceTests(unittest.TestCase):
         table = html.split("var MODEL_PRICING_PER_1M = {", 1)[1].split("};", 1)[0]
         found = {k: (float(a), float(b)) for k, a, b in re.findall(r'"([^"]+)": \[([\d.]+), ([\d.]+)\]', table)}
         self.assertEqual(found, MODEL_PRICING_PER_1M)
+
+
+class DefaultTests(unittest.TestCase):
+    def test_default_limit_leaves_room_for_slow_tools(self) -> None:
+        self.assertEqual(ProxyConfig().max_retries, 10)
+        self.assertEqual(_build_proxy_parser().parse_args([]).max_retries, 10)
+
+    def test_blocked_calls_tell_sdks_not_to_retry(self) -> None:
+        proxy, _ = create_proxy_server(ProxyConfig(port=0, max_cost_usd=0.0))
+        threading.Thread(target=proxy.serve_forever, daemon=True).start()
+        self.addCleanup(proxy.server_close)
+        self.addCleanup(proxy.shutdown)
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            urllib.request.urlopen(f"http://127.0.0.1:{proxy.server_port}/v1/messages", data=b"{}", timeout=5)
+        with caught.exception as err:
+            self.assertEqual((err.code, err.headers["X-Should-Retry"]), (429, "false"))
 
 
 class StreamParsingTests(unittest.TestCase):

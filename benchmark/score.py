@@ -1,4 +1,4 @@
-"""Score benchmark runs: cost per successful task by arm and group. Usage: python score.py results.jsonl"""
+"""Score benchmark runs: cost per successful task by arm and group. Usage: python score.py results.jsonl [--rounds N]"""
 
 from __future__ import annotations
 
@@ -37,7 +37,11 @@ def bootstrap(a: list[dict], b: list[dict] | None = None, n: int = 4000) -> tupl
 
 
 def main() -> None:
-    runs = [json.loads(line) for path in sys.argv[1:] for line in open(path, encoding="utf-8")]
+    args = sys.argv[1:]
+    rounds = int(args.pop(args.index("--rounds") + 1)) if "--rounds" in args else None
+    runs = [json.loads(line) for path in args if path != "--rounds" for line in open(path, encoding="utf-8")]
+    if rounds is not None:
+        runs = [r for r in runs if r["rep"] < rounds]
     bad = [r for r in runs if r["end"].startswith("api_error")]
     arms: dict[str, list[dict]] = defaultdict(list)
     for r in runs:

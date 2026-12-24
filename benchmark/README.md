@@ -1,5 +1,32 @@
 # Does Runtime lower cost per successful task?
 
+## Result (2026-12-24)
+
+**Not for this agent.** It already gives up on a broken tool by itself, so there was little waste to cut.
+
+| Arm | Tasks completed | Total cost | Cost per successful task | Change (95% interval) |
+| --- | --- | --- | --- | --- |
+| `direct` | 112 of 140 | $0.1661 | $0.001483 | |
+| `runtime` (limit 3) | **91** of 140 | $0.1305 | $0.001434 | -3.3% (-5.1% to -1.6%) |
+| `runtime-5` | **105** of 140 | $0.1513 | $0.001441 | -2.8% (-4.3% to -1.2%) |
+| `runtime-10` | 112 of 140 | $0.1702 | $0.001520 | +2.5% (0.0% to +5.1%) |
+
+28 of the 140 tasks in each arm could not be solved, so 112 is the best possible score.
+
+- **The small savings are not a win.** With a limit of 3, Runtime stopped 21 tasks that finish without it: slow jobs and tools that recovered on a later try. A limit of 5 stopped 7.
+- **They are also close to noise.** `runtime-10` never stepped in, yet differs from `direct` by 2.5%.
+- **It did cut the cost of hopeless tasks,** by 49% with a limit of 3 ($0.0491 to $0.0249).
+- **It changed nothing for healthy tasks:** 56 of 56 in every arm, cost within 0.2%.
+
+Because of this, the default limit is now 10 instead of 3 (v0.7.1). It is a safety net for agents that never stop. This test has no such agent, so it does not show what Runtime saves there. It covers one model, one small set of synthetic tasks and no spend limits.
+
+**What was counted.** 800 runs were made, but our daily budget ran out near the end and 98 runs in two arms were refused. The table uses the 7 rounds that every arm completed, 560 runs. Leaving out only the refused runs, as first planned, gives -3.5%, -2.2% and +1.5%. All 800 runs are in [`results.jsonl`](results.jsonl).
+
+```bash
+python score.py results.jsonl --rounds 7   # the table above
+python score.py results.jsonl              # all runs except refused ones
+```
+
 ## Plan (written before the main run)
 
 The same agent (Claude Haiku 5.5, default settings, official Anthropic Python SDK) does the same 20 synthetic shop-operations tasks. Only the path to the model changes:
