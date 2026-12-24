@@ -15,7 +15,7 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-from .analyzer import __version__, price_per_1m
+from .analyzer import __version__, limit_price_per_1m
 
 DEFAULT_URL = "https://runtime.norynta.com"
 _DEFAULT_MAX_OUTPUT = 4096
@@ -47,7 +47,7 @@ def estimate_ceiling_usd(payload: dict[str, Any]) -> float:
     answers = payload.get("n")
     if isinstance(answers, int) and answers > 1:
         tokens_out *= answers
-    in_rate, out_rate = price_per_1m(str(payload.get("model") or ""), tokens_in) or (2.50, 10.00)
+    in_rate, out_rate = limit_price_per_1m(str(payload.get("model") or ""), tokens_in)
     if "cache_control" in json.dumps(payload):
         in_rate *= 2.0  # the dearest cache write
     return round((tokens_in * in_rate + tokens_out * out_rate) / 1_000_000.0, 6)

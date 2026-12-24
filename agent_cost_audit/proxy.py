@@ -17,6 +17,7 @@ from __future__ import annotations
 import fnmatch
 import hashlib
 import json
+import sys
 import threading
 import time
 import urllib.error
@@ -29,7 +30,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin
 
-from .analyzer import __version__, price_per_1m
+from .analyzer import __version__, is_priced, limit_price_per_1m
 from .cloud import SharedBudget
 
 HOP_BY_HOP_HEADERS = frozenset(
@@ -52,7 +53,7 @@ HOP_BY_HOP_HEADERS = frozenset(
 
 def estimate_cost_usd(model: str, prompt_tokens: int, completion_tokens: int) -> float:
     """Estimate USD cost from list prices, using the longest matching model name."""
-    in_rate, out_rate = price_per_1m(model, prompt_tokens) or (2.50, 10.00)  # conservative fallback
+    in_rate, out_rate = limit_price_per_1m(model, prompt_tokens)
     cost = (max(0, prompt_tokens) / 1_000_000.0) * in_rate + (
         max(0, completion_tokens) / 1_000_000.0
     ) * out_rate
@@ -198,7 +199,7 @@ def cache_cost_usd(model: str, response_json: dict[str, Any]) -> float:
     detail = usage.get("cache_creation")
     hour = int(detail.get("ephemeral_1h_input_tokens") or 0) if isinstance(detail, dict) else 0
     prompt = int(usage.get("input_tokens") or 0) + read + write
-    in_rate = (price_per_1m(model, prompt) or (2.50, 10.00))[0]
+    in_rate = limit_price_per_1m(model, prompt)[0]
     return round((read * 0.1 + (write - hour) * 1.25 + hour * 2.0) * in_rate / 1_000_000.0, 8)
 
 
@@ -312,6 +313,7 @@ class BudgetGuard:
         self.upstream_errors: int = 0
         self._fp_timestamps: dict[tuple[str, str], deque[float]] = defaultdict(deque)
         self._fp_last_cost: dict[str, float] = {}
+        self._unpriced: set[str] = set()
 
     def check_request(self, session_id: str, path: str, payload: dict[str, Any]) -> GuardDecision:
         """Check recorded spend and runaway-loop rules before forwarding upstream."""
@@ -421,6 +423,12 @@ class BudgetGuard:
             else round(estimate_cost_usd(model, prompt_tokens, completion_tokens) + extra_cost_usd, 8)
         )
         with self._lock:
+            if cost > 0 and explicit_cost_usd is None and not is_priced(model) and model not in self._unpriced:
+                self._unpriced.add(model)
+                sys.stderr.write(
+                    f"No price for model {model!r}: counting it at ${estimate_cost_usd(model, 10**6, 0):g} in, "
+                    f"${estimate_cost_usd(model, 0, 10**6):g} out per 1M tokens. Set yours with --price MODEL=IN,OUT\n"
+                )
             self.total_cost_usd = round(self.total_cost_usd + cost, 8)
             self.session_costs[session_id] = round(self.session_costs[session_id] + cost, 8)
             if cost > 0:

@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-__version__ = "0.8.0"
+__version__ = "0.8.1"
 
 ZERO_LIABILITY_DISCLAIMER = (
     "DISCLAIMER: Informational technical cost & reliability audit only. "
@@ -35,9 +35,46 @@ CTA_AUDIT_OFFER = (
     "(3x fee guarantee: <$3,000/yr recoverable waste found = 100% refund)"
 )
 
-# Conservative list pricing ($ per 1M tokens) used only when input records omit cost_usd.
+# Standard list prices ($ per 1M tokens), read from the OpenAI, Anthropic and Google price pages on 2026-12-24.
+# The proxy counts spend with them; the analyzer uses them only when input records omit cost_usd.
+# "gpt-5" also covers gpt-5.x versions not listed. Gemini 3.6 and 3.8 Flash use their January 2027 price.
 MODEL_PRICING_PER_1M: dict[str, tuple[float, float]] = {
-    "gpt-5": (5.00, 15.00),
+    "gpt-5": (5.00, 30.00),
+    "gpt-5.1": (1.25, 10.00),
+    "gpt-5.2": (1.75, 14.00),
+    "gpt-5.2-pro": (21.00, 168.00),
+    "gpt-5.4": (2.50, 15.00),
+    "gpt-5.4-mini": (0.75, 4.50),
+    "gpt-5.4-nano": (0.20, 1.25),
+    "gpt-5.4-pro": (30.00, 180.00),
+    "gpt-5.5": (5.00, 30.00),
+    "gpt-5.5-pro": (30.00, 180.00),
+    "gpt-5.6-sol": (5.00, 30.00),
+    "gpt-5.6-terra": (2.00, 12.00),
+    "gpt-5.6-luna": (0.20, 1.20),
+    "gpt-6-astra": (10.00, 50.00),
+    "gpt-6.2-astra": (8.00, 40.00),
+    "gpt-6.3-astra": (8.00, 40.00),
+    "gpt-6-sol": (2.00, 10.00),
+    "gpt-6.1-sol": (2.00, 10.00),
+    "gpt-6.2-sol": (2.00, 10.00),
+    "gpt-6.1-terra": (1.00, 5.00),
+    "gpt-6-luna": (0.10, 0.50),
+    "gpt-4.1": (2.00, 8.00),
+    "gpt-4.1-mini": (0.40, 1.60),
+    "claude-mythos-5": (10.00, 50.00),
+    "claude-mythos-5-2": (8.00, 40.00),
+    "gemini-4-carbon": (4.00, 20.00),
+    "gemini-4-neon": (3.00, 15.00),
+    "gemini-helium": (1.50, 7.50),
+    "gemini-4-hydrogen": (1.50, 7.50),
+    "gemini-3.8-flash": (1.50, 7.50),
+    "gemini-3.6-flash": (1.50, 7.50),
+    "gemini-3.5-flash-lite": (0.30, 2.50),
+    "gemini-3.1-flash-lite": (0.25, 1.50),
+    "gemini-3.1-pro": (2.00, 12.00),
+    "gemini-3-flash": (0.50, 3.00),
+    "gemini-2.5-flash-lite": (0.10, 0.40),
     "gpt-4o": (2.50, 10.00),
     "o3": (10.00, 40.00),
     "claude-fable-5": (10.00, 50.00),
@@ -63,6 +100,22 @@ MODEL_PRICING_PER_1M: dict[str, tuple[float, float]] = {
 # Models that charge more per token once the prompt passes a size: (prompt tokens, input, output).
 LONG_PROMPT_PRICING_PER_1M: dict[str, tuple[int, float, float]] = {
     "claude-haiku-5-5": (100_000, 0.50, 2.50),
+    "gpt-6-astra": (272_000, 20.00, 75.00),
+    "gpt-6.2-astra": (272_000, 16.00, 60.00),
+    "gpt-6.3-astra": (272_000, 16.00, 60.00),
+    "gpt-6-sol": (272_000, 4.00, 15.00),
+    "gpt-6.1-sol": (272_000, 4.00, 15.00),
+    "gpt-6.2-sol": (272_000, 4.00, 15.00),
+    "gpt-6.1-terra": (272_000, 2.00, 7.50),
+    "gpt-6-luna": (272_000, 0.20, 0.75),
+    "gpt-5.6-sol": (272_000, 10.00, 45.00),
+    "gpt-5.6-terra": (272_000, 4.00, 18.00),
+    "gpt-5.6-luna": (272_000, 0.40, 1.80),
+    "gpt-5.5": (272_000, 10.00, 45.00),
+    "gpt-5.5-pro": (272_000, 60.00, 270.00),
+    "gpt-5.4": (272_000, 5.00, 22.50),
+    "gpt-5.4-pro": (272_000, 60.00, 270.00),
+    "gemini-3.1-pro": (200_000, 4.00, 18.00),
 }
 
 FRONTIER_MODELS = {
@@ -81,6 +134,29 @@ def price_per_1m(model: str, prompt_tokens: float = 0) -> tuple[float, float] | 
     if long and prompt_tokens > long[0]:
         return long[1], long[2]
     return MODEL_PRICING_PER_1M[key]
+
+
+# Prices the user set with `proxy --price`. They win over the table.
+PRICE_OVERRIDES: dict[str, tuple[float, float]] = {}
+
+
+def limit_price_per_1m(model: str, prompt_tokens: float = 0) -> tuple[float, float]:
+    """Price for a spending limit. A model we do not know counts as an expensive one, so the limit stops early, not late."""
+    m = (model or "").strip().lower()
+    override = max((k for k in PRICE_OVERRIDES if k in m), key=len, default=None)
+    if override is not None:
+        return PRICE_OVERRIDES[override]
+    known = max((k for k in MODEL_PRICING_PER_1M if k in m), key=len, default=None)
+    if "-pro" in m and "gemini" not in m and (known is None or "-pro" not in known):
+        return 30.00, 180.00
+    return price_per_1m(m, prompt_tokens) or (10.00, 50.00)
+
+
+def is_priced(model: str) -> bool:
+    m = (model or "").strip().lower()
+    return any(k in m for k in (*MODEL_PRICING_PER_1M, *PRICE_OVERRIDES))
+
+
 FAST_MODEL_HINTS = ("mini", "flash", "haiku", "nano", "lite")
 FAST_MODEL_DISCOUNT = 0.80  # Conservative 80% cost reduction when routing trivial spans to mini/flash
 
