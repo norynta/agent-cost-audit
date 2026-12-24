@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin
 
-from .analyzer import MODEL_PRICING_PER_1M, __version__
+from .analyzer import __version__, price_per_1m
 
 HOP_BY_HOP_HEADERS = frozenset(
     {
@@ -43,34 +43,91 @@ HOP_BY_HOP_HEADERS = frozenset(
         "upgrade",
         "host",
         "content-length",
+        # The proxy must be able to read the reply: a compressed one would hide its cost and tool calls.
+        "accept-encoding",
     }
 )
 
 
 def estimate_cost_usd(model: str, prompt_tokens: int, completion_tokens: int) -> float:
-    """Estimate USD cost using MODEL_PRICING_PER_1M with longest-prefix match."""
-    m = (model or "").strip().lower()
-    in_rate, out_rate = (2.50, 10.00)  # conservative fallback
-    best_len = 0
-    for key, rates in MODEL_PRICING_PER_1M.items():
-        if key in m and len(key) > best_len:
-            in_rate, out_rate = rates
-            best_len = len(key)
+    """Estimate USD cost from list prices, using the longest matching model name."""
+    in_rate, out_rate = price_per_1m(model, prompt_tokens) or (2.50, 10.00)  # conservative fallback
     cost = (max(0, prompt_tokens) / 1_000_000.0) * in_rate + (
         max(0, completion_tokens) / 1_000_000.0
     ) * out_rate
     return round(cost, 8)
 
 
+def _tool_result_text(content: Any) -> Any:
+    """Tool output without per-call ids or cache markers, which change on every request."""
+    if isinstance(content, dict):
+        return {k: _tool_result_text(v) for k, v in content.items() if k not in _VOLATILE_KEYS}
+    if isinstance(content, list):
+        return [_tool_result_text(v) for v in content]
+    return content
+
+
+_VOLATILE_KEYS = frozenset({"id", "tool_use_id", "tool_call_id", "call_id", "cache_control"})
+
+
+def _last_tool_step(payload: dict[str, Any]) -> list[Any] | None:
+    """The newest tool calls and their results, or None if the request does not end in a tool result.
+
+    Ids, thinking and the model's wording are left out: they differ on every turn even
+    when an agent repeats exactly the same call and gets exactly the same answer.
+    """
+    calls: list[Any] = []
+    results: list[Any] = []
+
+    messages = payload.get("messages")
+    if isinstance(messages, list):
+        for msg in reversed(messages):
+            if not isinstance(msg, dict):
+                return None
+            role, content = msg.get("role"), msg.get("content")
+            if role == "assistant":
+                for tc in msg.get("tool_calls") or []:
+                    if isinstance(tc, dict):
+                        calls.append(tc.get("function") or _tool_result_text(tc))
+                for block in content if isinstance(content, list) else []:
+                    if isinstance(block, dict) and block.get("type") == "tool_use":
+                        calls.append([block.get("name"), block.get("input")])
+                break
+            if role == "tool":
+                results.append(_tool_result_text(content))
+            elif isinstance(content, list) and any(
+                isinstance(b, dict) and b.get("type") == "tool_result" for b in content
+            ):
+                results.append(_tool_result_text(content))
+            else:
+                return None  # new user input: not a tool loop
+    elif isinstance(payload.get("input"), list):  # OpenAI Responses API
+        for item in reversed(payload["input"]):
+            kind = item.get("type") if isinstance(item, dict) else None
+            if kind == "function_call_output":
+                if calls:
+                    break  # an earlier step
+                results.append(_tool_result_text(item.get("output")))
+            elif kind == "function_call":
+                calls.append([item.get("name"), item.get("arguments")])
+            elif kind != "reasoning":
+                break
+    return [calls, results] if calls and results else None
+
+
 def fingerprint_request(path: str, payload: dict[str, Any]) -> str:
     """Deterministic SHA-256 fingerprint for loop detection."""
     model = str(payload.get("model", "")).strip().lower()
     messages = payload.get("messages")
-    if isinstance(messages, list) and messages:
-        # Focus on the trailing 2 messages so identical retry loops match
-        tail = messages[-2:]
-    else:
-        tail = payload.get("input") or payload.get("prompt") or ""
+    tail: Any = _last_tool_step(payload)
+    if tail is None:
+        if isinstance(messages, list) and messages:
+            # Focus on the trailing 2 messages so identical retry loops match
+            tail = messages[-2:]
+        elif payload.get("method") == "tools/call":  # MCP: the tool and its arguments
+            tail = payload.get("params")
+        else:
+            tail = payload.get("input") or payload.get("prompt") or ""
     canonical = json.dumps(
         {"path": path, "model": model, "tail": tail},
         sort_keys=True,
@@ -78,6 +135,70 @@ def fingerprint_request(path: str, payload: dict[str, Any]) -> str:
         default=str,
     )
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:24]
+
+
+def parse_sse_response(body: bytes) -> dict[str, Any] | None:
+    """Rebuild the model, usage and tool names from an OpenAI or Anthropic event stream."""
+    usage: dict[str, Any] = {}
+    model = ""
+    content: list[dict[str, Any]] = []
+    tool_calls: list[dict[str, Any]] = []
+    seen = False
+    for line in body.decode("utf-8", errors="replace").splitlines():
+        if not line.startswith("data:"):
+            continue
+        try:
+            event = json.loads(line[5:].strip())
+        except json.JSONDecodeError:
+            continue  # includes the closing [DONE]
+        if not isinstance(event, dict):
+            continue
+        seen = True
+        # Anthropic nests the first usage in "message", the OpenAI Responses API in "response".
+        for part in (event, event.get("message"), event.get("response")):
+            if isinstance(part, dict):
+                model = str(part.get("model") or model)
+                if isinstance(part.get("usage"), dict):
+                    usage.update({k: v for k, v in part["usage"].items() if v is not None})
+        block = event.get("content_block")
+        if isinstance(block, dict):
+            content.append(block)
+        item = event.get("item")
+        if event.get("type") == "response.output_item.added" and isinstance(item, dict):
+            content.append(item)
+        for choice in event.get("choices") or []:
+            delta = choice.get("delta") if isinstance(choice, dict) else None
+            for tc in (delta or {}).get("tool_calls") or []:
+                if isinstance(tc, dict):
+                    tool_calls.append(tc)
+    if not seen:
+        return None
+    return {
+        "model": model,
+        "usage": usage,
+        "content": content,
+        "choices": [{"message": {"tool_calls": tool_calls}}],
+    }
+
+
+def cache_cost_usd(model: str, response_json: dict[str, Any]) -> float:
+    """Anthropic reports cached prompt tokens outside input_tokens. Price them at list multiples.
+
+    Writes cost 1.25x input (2x for the one-hour cache). Reads are counted at 0.1x, the
+    highest Anthropic rate, so newer models with cheaper reads are slightly overstated.
+    """
+    usage = response_json.get("usage")
+    if not isinstance(usage, dict):
+        return 0.0
+    read = int(usage.get("cache_read_input_tokens") or 0)
+    write = int(usage.get("cache_creation_input_tokens") or 0)
+    if not read and not write:
+        return 0.0
+    detail = usage.get("cache_creation")
+    hour = int(detail.get("ephemeral_1h_input_tokens") or 0) if isinstance(detail, dict) else 0
+    prompt = int(usage.get("input_tokens") or 0) + read + write
+    in_rate = (price_per_1m(model, prompt) or (2.50, 10.00))[0]
+    return round((read * 0.1 + (write - hour) * 1.25 + hour * 2.0) * in_rate / 1_000_000.0, 8)
 
 
 def extract_usage(response_json: dict[str, Any]) -> tuple[int, int]:
@@ -135,11 +256,16 @@ def extract_response_tools(response_json: dict[str, Any]) -> list[str]:
             fn_call = msg.get("function_call")
             if isinstance(fn_call, dict) and fn_call.get("name"):
                 found.append(str(fn_call["name"]))
-    # Anthropic Messages format
-    content = response_json.get("content")
-    if isinstance(content, list):
+    # Anthropic Messages format, then the OpenAI Responses API
+    for content in (response_json.get("content"), response_json.get("output")):
+        if not isinstance(content, list):
+            continue
         for block in content:
-            if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name"):
+            if (
+                isinstance(block, dict)
+                and block.get("type") in ("tool_use", "function_call")
+                and block.get("name")
+            ):
                 found.append(str(block["name"]))
     return found
 
@@ -285,11 +411,12 @@ class BudgetGuard:
         completion_tokens: int,
         status_code: int,
         explicit_cost_usd: float | None = None,
+        extra_cost_usd: float = 0.0,
     ) -> float:
         cost = (
             explicit_cost_usd
             if explicit_cost_usd is not None
-            else estimate_cost_usd(model, prompt_tokens, completion_tokens)
+            else round(estimate_cost_usd(model, prompt_tokens, completion_tokens) + extra_cost_usd, 8)
         )
         with self._lock:
             self.total_cost_usd = round(self.total_cost_usd + cost, 8)
@@ -585,7 +712,10 @@ def _make_handler(guard: BudgetGuard) -> type[BaseHTTPRequestHandler]:
                         if parsed_resp.get("model"):
                             resp_model = str(parsed_resp["model"])
                 except (UnicodeDecodeError, json.JSONDecodeError):
-                    pass
+                    parsed_resp_obj = parse_sse_response(resp_body)
+                    if parsed_resp_obj is not None:
+                        prompt_tokens, completion_tokens = extract_usage(parsed_resp_obj)
+                        resp_model = parsed_resp_obj["model"] or model
 
             cost_usd = 0.0
             if method == "POST":
@@ -596,6 +726,7 @@ def _make_handler(guard: BudgetGuard) -> type[BaseHTTPRequestHandler]:
                     prompt_tokens=prompt_tokens,
                     completion_tokens=completion_tokens,
                     status_code=status_code,
+                    extra_cost_usd=cache_cost_usd(resp_model, parsed_resp_obj or {}),
                 )
                 blocked_resp_tool = (
                     guard.check_response_tools(parsed_resp_obj)
