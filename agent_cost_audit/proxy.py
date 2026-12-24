@@ -425,7 +425,16 @@ class BudgetGuard:
                 self._fp_last_cost[fingerprint] = cost
             if status_code >= 400:
                 self.upstream_errors += 1
+        if status_code == 429 or status_code >= 500:
+            self.forget_attempt(session_id, fingerprint)
         return cost
+
+    def forget_attempt(self, session_id: str, fingerprint: str) -> None:
+        """Do not count a call the provider never answered: SDKs resend those by themselves."""
+        with self._lock:
+            attempts = self._fp_timestamps.get((session_id, fingerprint))
+            if attempts:
+                attempts.pop()
 
     def write_log(self, record: dict[str, Any]) -> None:
         if self.config.log_file is None:
@@ -687,6 +696,7 @@ def _make_handler(guard: BudgetGuard) -> type[BaseHTTPRequestHandler]:
                 resp_body = err.read()
                 resp_headers = list(err.headers.items()) if err.headers else []
             except urllib.error.URLError as err:
+                guard.forget_attempt(session_id, fingerprint)
                 self._send_json(
                     502,
                     {

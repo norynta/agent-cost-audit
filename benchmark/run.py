@@ -170,14 +170,14 @@ def run_task(client: anthropic.Anthropic, model: str, task: dict, arm: str, rep:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--arm", required=True, choices=["direct", "runtime", "runtime-5"])
+    p.add_argument("--arm", required=True, choices=["direct", "runtime", "runtime-5", "runtime-10"])
     p.add_argument("--base-url", required=True)
     p.add_argument("--out", required=True)
     p.add_argument("--model", default="claude-haiku-5-5")
     p.add_argument("--reps", type=int, default=5)
     p.add_argument("--workers", type=int, default=8)
     args = p.parse_args()
-    client = anthropic.Anthropic(base_url=args.base_url, timeout=120)
+    client = anthropic.Anthropic(base_url=args.base_url, timeout=120, max_retries=8)
     lock = threading.Lock()
 
     def job(pair: tuple[int, dict]) -> None:

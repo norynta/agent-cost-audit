@@ -157,6 +157,21 @@ class LoopTests(unittest.TestCase):
         self.assertTrue(all(self._allowed([self._anthropic(i, query=str(i)) for i in range(8)])))
         self.assertTrue(all(self._allowed([self._anthropic(i, result=str(i)) for i in range(8)])))
 
+    def test_provider_retries_are_not_a_loop(self) -> None:
+        guard = BudgetGuard(ProxyConfig(max_retries=3))
+        for status in (429, 529, 503, 500, 429, 200, 200, 200):
+            decision = guard.check_request("s", "/v1/x", self._anthropic(0))
+            self.assertTrue(decision.allowed)
+            guard.record_completion(
+                session_id="s",
+                model=MODEL,
+                fingerprint=decision.fingerprint,
+                prompt_tokens=0,
+                completion_tokens=0,
+                status_code=status,
+            )
+        self.assertFalse(guard.check_request("s", "/v1/x", self._anthropic(0)).allowed)
+
     def test_different_mcp_calls_are_not_a_loop(self) -> None:
         calls = [{"method": "tools/call", "params": {"name": "f", "arguments": {"n": i}}} for i in range(8)]
         self.assertTrue(all(self._allowed(calls)))
