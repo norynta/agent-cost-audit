@@ -1,0 +1,36 @@
+name: Check model prices
+
+# A price we count too low lets a spending limit stop late, so compare with the providers' pages every week.
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compare prices
+        run: |
+          set -o pipefail
+          python3 scripts/check_prices.py | tee result.txt
+      - name: Open an issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Model prices need an update"
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq length)
+          [ "$open" != 0 ] || gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" \
+            --body "The weekly price check failed. Update the tables in agent_cost_audit/analyzer.py and index.html, then release.
+
+          $(sed 's/^/    /' result.txt)"
