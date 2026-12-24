@@ -6,6 +6,7 @@ import argparse
 import json
 import sqlite3
 import sys
+import urllib.error
 from pathlib import Path
 from typing import Sequence
 
@@ -20,6 +21,7 @@ from .analyzer import (
     render_json,
     render_markdown,
 )
+from .cloud import SharedBudget
 from .payments import read_ledger
 from .proxy import ProxyConfig, create_proxy_server
 
@@ -138,7 +140,36 @@ def _build_proxy_parser() -> argparse.ArgumentParser:
             "(e.g. 'delete_*,drop_*,exec_*,shell_*')"
         ),
     )
+    p.add_argument(
+        "--shared-budget",
+        choices=("stop", "continue"),
+        default=None,
+        help=(
+            "Share one spending limit with your other proxies through runtime.norynta.com. Needs NORYNTA_KEY. "
+            "Choose what happens to calls when the service cannot be reached: stop or continue"
+        ),
+    )
     return p
+
+
+def _report_outcome(argv: list[str]) -> int:
+    p = argparse.ArgumentParser(
+        prog="agent-cost-audit outcome",
+        description="Tell your Norynta Runtime workspace if a task worked. Needs NORYNTA_KEY.",
+    )
+    p.add_argument("task", help="The id you sent as X-Norynta-Trace-Id")
+    p.add_argument("result", choices=("success", "failed"))
+    args = p.parse_args(argv)
+    try:
+        SharedBudget.from_env().outcome(args.task, args.result == "success")
+    except urllib.error.HTTPError as err:
+        reason = {401: "the key is not valid", 404: "no call was recorded for this task"}.get(err.code, f"HTTP {err.code}")
+        sys.stderr.write(f"Not recorded: {reason}\n")
+        return 1
+    except (OSError, ValueError) as err:
+        sys.stderr.write(f"Not recorded: {err}\n")
+        return 1
+    return 0
 
 
 def _build_direct_parser(prog: str = "agent-cost-audit") -> argparse.ArgumentParser:
@@ -216,8 +247,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         _build_direct_parser().parse_args([])
         return 2  # pragma: no cover (parse_args([]) raises SystemExit(2))
 
+    if raw_argv[0] == "outcome":
+        return _report_outcome(raw_argv[1:])
+
     if raw_argv[0] == "proxy":
         args = _build_proxy_parser().parse_args(raw_argv[1:])
+        shared = None
+        if args.shared_budget:
+            try:
+                shared = SharedBudget.from_env(stop_when_offline=args.shared_budget == "stop")
+            except ValueError as err:
+                sys.stderr.write(f"{err}\n")
+                return 2
         blocked_tools = tuple(
             p.strip() for p in (args.block_tools or "").split(",") if p.strip()
         )
@@ -231,6 +272,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             loop_window_sec=args.loop_window_sec,
             log_file=args.log_file,
             blocked_tools=blocked_tools,
+            shared_budget=shared,
         )
         server, _guard = create_proxy_server(cfg)
         bound_host, bound_port = server.server_address[:2]
