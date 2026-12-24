@@ -377,7 +377,7 @@
   <div class="container">
     <header>
       <div>
-        <span class="brand-tag">Norynta Runtime v0.6.0 · Runs in your browser</span>
+        <span class="brand-tag">Norynta Runtime v0.7.0 · Runs in your browser</span>
         <h1>What does each successful AI task cost you?</h1>
         <p class="subtitle">
           Load a log to get your <strong>cost per successful task</strong> and see how much went to failed runs and repeated calls. To lower it, use the drop-in <strong>spend threshold &amp; MCP/LLM tool firewall</strong> (<code>agent-cost-audit proxy --max-cost-usd 25 --block-tools "delete_*,exec_*"</code>). The audit reads <strong>OTel / LangSmith JSONL</strong>,
@@ -558,12 +558,27 @@
         "gpt-5": [5.00, 15.00],
         "gpt-4o": [2.50, 10.00],
         "o3": [10.00, 40.00],
+        "claude-fable-5": [10.00, 50.00],
+        "claude-fable-5-2": [8.00, 40.00],
+        "claude-opus-5": [5.00, 25.00],
+        "claude-opus-5-5": [4.00, 20.00],
+        "claude-opus-5-6": [4.00, 20.00],
         "claude-opus-4": [15.00, 75.00],
+        "claude-opus-4-5": [5.00, 25.00],
+        "claude-opus-4-6": [5.00, 25.00],
+        "claude-opus-4-7": [5.00, 25.00],
+        "claude-opus-4-8": [5.00, 25.00],
+        "claude-sonnet-5": [2.00, 10.00],
         "claude-sonnet-4": [3.00, 15.00],
         "gemini-2.5-pro": [1.25, 10.00],
         "gpt-4o-mini": [0.15, 0.60],
         "claude-haiku-4": [0.80, 4.00],
+        "claude-haiku-4-5": [1.00, 5.00],
+        "claude-haiku-5-5": [0.10, 0.50],
         "gemini-2.5-flash": [0.15, 0.60]
+      };
+      var LONG_PROMPT_PRICING_PER_1M = {
+        "claude-haiku-5-5": [100000, 0.50, 2.50]
       };
 
       var FRONTIER_MODELS = [
@@ -572,6 +587,9 @@
         "o3",
         "claude-opus-4",
         "claude-sonnet-4",
+        "claude-opus-5",
+        "claude-sonnet-5",
+        "claude-fable-5",
         "gemini-2.5-pro"
       ];
       var FAST_MODEL_HINTS = ["mini", "flash", "haiku", "nano", "lite"];
@@ -676,6 +694,8 @@
           var key = keys[i];
           if (model.indexOf(key) !== -1) {
             var rates = MODEL_PRICING_PER_1M[key];
+            var longRates = LONG_PROMPT_PRICING_PER_1M[key];
+            if (longRates && inTok > longRates[0]) rates = [longRates[1], longRates[2]];
             return (inTok / 1000000.0) * rates[0] + (outTok / 1000000.0) * rates[1];
           }
         }

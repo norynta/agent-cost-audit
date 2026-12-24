@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-cost-audit"
-version = "0.6.0"
+version = "0.7.0"
 description = "Measure and lower the cost per successful AI agent task: trace audit CLI, spend limits, loop breaker and MCP tool firewall"
 readme = "README.md"
 license = {text = "MIT"}

@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 
 ZERO_LIABILITY_DISCLAIMER = (
     "DISCLAIMER: Informational technical cost & reliability audit only. "
@@ -40,15 +40,47 @@ MODEL_PRICING_PER_1M: dict[str, tuple[float, float]] = {
     "gpt-5": (5.00, 15.00),
     "gpt-4o": (2.50, 10.00),
     "o3": (10.00, 40.00),
+    "claude-fable-5": (10.00, 50.00),
+    "claude-fable-5-2": (8.00, 40.00),
+    "claude-opus-5": (5.00, 25.00),
+    "claude-opus-5-5": (4.00, 20.00),
+    "claude-opus-5-6": (4.00, 20.00),
     "claude-opus-4": (15.00, 75.00),
+    "claude-opus-4-5": (5.00, 25.00),
+    "claude-opus-4-6": (5.00, 25.00),
+    "claude-opus-4-7": (5.00, 25.00),
+    "claude-opus-4-8": (5.00, 25.00),
+    "claude-sonnet-5": (2.00, 10.00),
     "claude-sonnet-4": (3.00, 15.00),
     "gemini-2.5-pro": (1.25, 10.00),
     "gpt-4o-mini": (0.15, 0.60),
     "claude-haiku-4": (0.80, 4.00),
+    "claude-haiku-4-5": (1.00, 5.00),
+    "claude-haiku-5-5": (0.10, 0.50),  # prompts up to 100K tokens; see LONG_PROMPT_PRICING_PER_1M
     "gemini-2.5-flash": (0.15, 0.60),
 }
 
-FRONTIER_MODELS = {"gpt-5", "gpt-4o", "o3", "claude-opus-4", "claude-sonnet-4", "gemini-2.5-pro"}
+# Models that charge more per token once the prompt passes a size: (prompt tokens, input, output).
+LONG_PROMPT_PRICING_PER_1M: dict[str, tuple[int, float, float]] = {
+    "claude-haiku-5-5": (100_000, 0.50, 2.50),
+}
+
+FRONTIER_MODELS = {
+    "gpt-5", "gpt-4o", "o3", "gemini-2.5-pro",
+    "claude-opus-4", "claude-sonnet-4", "claude-opus-5", "claude-sonnet-5", "claude-fable-5",
+}
+
+
+def price_per_1m(model: str, prompt_tokens: float = 0) -> tuple[float, float] | None:
+    """Return (input, output) list prices for the longest matching model name, or None if unknown."""
+    m = (model or "").strip().lower()
+    key = max((k for k in MODEL_PRICING_PER_1M if k in m), key=len, default=None)
+    if key is None:
+        return None
+    long = LONG_PROMPT_PRICING_PER_1M.get(key)
+    if long and prompt_tokens > long[0]:
+        return long[1], long[2]
+    return MODEL_PRICING_PER_1M[key]
 FAST_MODEL_HINTS = ("mini", "flash", "haiku", "nano", "lite")
 FAST_MODEL_DISCOUNT = 0.80  # Conservative 80% cost reduction when routing trivial spans to mini/flash
 
@@ -120,9 +152,9 @@ def _estimate_span_cost(row: dict[str, Any]) -> float:
     model = str(row.get("model", "")).strip().lower()
     in_tok = _to_float(row.get("input_tokens"))
     out_tok = _to_float(row.get("output_tokens"))
-    for key, (in_rate, out_rate) in sorted(MODEL_PRICING_PER_1M.items(), key=lambda kv: len(kv[0]), reverse=True):
-        if key in model:
-            return (in_tok / 1_000_000.0) * in_rate + (out_tok / 1_000_000.0) * out_rate
+    rates = price_per_1m(model, in_tok)
+    if rates:
+        return (in_tok / 1_000_000.0) * rates[0] + (out_tok / 1_000_000.0) * rates[1]
     return 0.0
 
 

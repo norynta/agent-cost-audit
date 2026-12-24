@@ -1,4 +1,4 @@
-# Norynta AI — `agent-cost-audit` (`v0.6.0`)
+# Norynta AI — `agent-cost-audit` (`v0.7.0`)
 
 **What does each successful AI agent task cost you?** This tool divides your total agent spend by the tasks that succeeded, then shows which failed runs and repeated calls raise the number. The Python 3.9+ proxy helps lower it by blocking repeated requests and unwanted tool calls. Use the CLI, GitHub Action or browser demo without sending traces to a model.
 
@@ -63,10 +63,19 @@ The proxy checks recorded spend before forwarding each request. It updates the t
 In-flight requests can exceed the threshold. Missing usage or estimated pricing can make totals differ from the invoice. Totals are local to the running proxy and reset on restart. If your budget cannot be exceeded, use a separately enforced provider limit.
 
 - **Spend thresholds**. Set `--max-cost-usd` for this process or `--max-session-cost-usd` for each `X-Norynta-Session`. The corresponding responses use `norynta_budget_exceeded` and `norynta_session_budget_exceeded`.
-- **Runaway Retry / Loop Breaker** (`--max-retries`, `--loop-window-sec`): fingerprints identical prompts/tool calls and trips with HTTP `429` (`norynta_loop_detected`) instead of burning tokens in an infinite loop.
+- **Runaway Retry / Loop Breaker** (`--max-retries`, `--loop-window-sec`): fingerprints identical prompts and tool calls (same tool, same input, same result, ignoring call IDs and wording) and trips with HTTP `429` (`norynta_loop_detected`) instead of burning tokens in an infinite loop.
 - **MCP & LLM Tool-Execution Firewall** (`--block-tools`): blocks unauthorized MCP JSON-RPC `tools/call` requests *and* intercepts OpenAI `tool_calls` / Anthropic `tool_use` responses matching glob patterns with HTTP `403` (`norynta_tool_blocked`).
 - **Cryptographic JSONL Audit Trail** (`--log-file`): logs every allowed & blocked call with a `receipt_sha256`, directly auditable by `agent-cost-audit <log> --format jsonl`.
 - **Live Telemetry**: `GET http://127.0.0.1:8787/_norynta/stats` reports live spend, blocked loops, blocked tools, and estimated dollars saved.
+
+### Upgrade to v0.7.0 if you use the proxy
+
+Earlier versions missed real SDK traffic. All four faults are fixed and tested:
+
+- **Compressed replies** (most SDKs ask for them) were not read. Spend was recorded as $0 and blocked tools got through.
+- **Streamed replies** had the same problem. The proxy now reads usage and tool calls from the stream. It buffers the full reply first, so tokens do not arrive live. OpenAI streams only report usage when you set `stream_options: {"include_usage": true}`.
+- **Tool loops** were not caught, because each repeated call carries a new ID. An agent that polls a tool and keeps getting the identical answer now also trips the breaker after `--max-retries`. Raise it, or set it to `0`, for agents that poll on purpose.
+- **Current Claude models** were missing from the price table, and cached prompt tokens were not counted.
 
 ## Spending limits for agents that pay with x402
 
