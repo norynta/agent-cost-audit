@@ -397,6 +397,9 @@ class TestStaticBrowserDemo(unittest.TestCase):
                 json.dumps({"trace_id": "r3", "tool_name": "db", "cost_usd": 1.0, "status": "ok"}),
                 json.dumps({"trace_id": "r3", "tool_name": "db", "cost_usd": 1.0, "status": "ok"}),
                 json.dumps({"trace_id": "r3", "tool_name": "db", "cost_usd": 1.0, "status": "timeout"}),
+                json.dumps({"trace_id": "r4", "cost_usd": 1.0, "status": "blocked"}),
+                json.dumps({"trace_id": "r5", "cost_usd": 1.0, "status": "blocked", "trace_outcome": "success"}),
+                json.dumps({"trace_id": "r6", "cost_usd": 1.0, "status": "ok", "trace_outcome": "failed"}),
             ]
         )
         flex_rfc4180_csv = (

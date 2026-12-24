@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Norynta AI — 60-Second Agent Cost &amp; Failure-Tax Audit</title>
+  <title>Cost per successful AI agent task: free calculator | Norynta Runtime</title>
+  <meta name="description" content="Load your agent traces to see what each successful task costs, and how much went to failed runs and repeated calls. Runs in your browser. Nothing is uploaded.">
   <style>
     :root {
       --bg: #0b0f17;
@@ -376,10 +377,10 @@
   <div class="container">
     <header>
       <div>
-        <span class="brand-tag">Norynta Runtime v0.4.0 · In-Line Proxy &amp; 100% Client-Side Auditor</span>
-        <h1>Find repeat charges and failed AI runs</h1>
+        <span class="brand-tag">Norynta Runtime v0.6.0 · Runs in your browser</span>
+        <h1>What does each successful AI task cost you?</h1>
         <p class="subtitle">
-          Drop-in <strong>spend threshold &amp; MCP/LLM tool firewall</strong> (<code>agent-cost-audit proxy --max-cost-usd 25 --block-tools "delete_*,exec_*"</code>) plus deterministic local audit for <strong>OTel / LangSmith JSONL</strong>,
+          Load a log to get your <strong>cost per successful task</strong> and see how much went to failed runs and repeated calls. To lower it, use the drop-in <strong>spend threshold &amp; MCP/LLM tool firewall</strong> (<code>agent-cost-audit proxy --max-cost-usd 25 --block-tools "delete_*,exec_*"</code>). The audit reads <strong>OTel / LangSmith JSONL</strong>,
           <strong>Salesforce Agentforce Flex Credit CSV</strong>, and
           <strong>Intercom Fin / Zendesk Resolution CSV</strong>. The browser audit runs locally. The proxy checks recorded spend before the next request. In-flight costs can exceed the threshold.
         </p>
@@ -391,7 +392,7 @@
         </p>
         <div class="cta-actions">
           <a class="btn btn-primary" href="./reconcile.html">Compare invoices locally</a>
-          <a class="btn" href="https://github.com/norynta/agent-cost-audit#install-v040-from-github" target="_blank" rel="noopener noreferrer">Install v0.4.0 from GitHub</a>
+          <a class="btn" href="https://github.com/norynta/agent-cost-audit#install-from-pypi" target="_blank" rel="noopener noreferrer">Install from PyPI</a>
           <a class="btn" href="./scope.html?from=demo&amp;offer=pilot">Explore the Runtime pilot</a>
           <a class="btn" href="https://norynta.com/pilots/agent-cost-audit/?utm_source=github&amp;utm_medium=referral&amp;utm_campaign=agent-cost-audit&amp;utm_content=demo-v1">See a sample $999 audit scope</a>
         </div>
@@ -448,6 +449,11 @@
     </section>
 
     <section class="kpi-grid" aria-label="Audit Key Metrics">
+      <div class="kpi-card">
+        <div class="kpi-label">Cost per Successful Task</div>
+        <div class="kpi-value" id="kpi-success">n/a</div>
+        <div class="kpi-sub" id="kpi-success-sub">Run an audit to see it</div>
+      </div>
       <div class="kpi-card">
         <div class="kpi-label">Observed Window Spend</div>
         <div class="kpi-value" id="kpi-spend">$0.00</div>
@@ -637,6 +643,19 @@
         return Number.isFinite(parsed) ? parsed : fallback;
       }
 
+      // Returns [successful, assumed]. Without a recorded outcome, a task with no failure is assumed successful.
+      function taskResult(outcomes, failed) {
+        var recorded = outcomes
+          .filter(function (o) { return o !== undefined && o !== null && String(o).trim() !== ""; })
+          .map(function (o) { return String(o).trim().toLowerCase(); });
+        if (failed) return [false, false];
+        if (recorded.length) {
+          var good = ["ok", "success", "successful", "succeeded", "completed", "resolved", "recovered"];
+          return [good.indexOf(recorded[recorded.length - 1]) !== -1, false];
+        }
+        return [true, true];
+      }
+
       function toBool(val) {
         if (typeof val === "boolean") return val;
         var s = String(val === null || val === undefined ? "" : val).trim().toLowerCase();
@@ -778,7 +797,10 @@
           passes_3x_fee_bar: annRecov > 0.0 && annRecov >= 3.0 * opts.auditFeeUsd,
           breakdown: opts.breakdown,
           top_offenders: top,
-          notes: opts.notes
+          notes: opts.notes,
+          successful_tasks: opts.successful,
+          tasks_without_outcome: opts.withoutOutcome,
+          cost_per_successful_task_usd: opts.successful ? roundTo(opts.totalSpend / opts.successful, 2) : null
         };
       }
 
@@ -816,6 +838,8 @@
         }
 
         var totalSpend = 0.0;
+        var successful = 0;
+        var withoutOutcome = 0;
         var retryLoopWaste = 0.0;
         var failureTaxWaste = 0.0;
         var modelOverprovisionWaste = 0.0;
@@ -851,6 +875,11 @@
 
           totalSpend += traceCost;
           var traceFailed = hasBadStatus && !hasRecovered;
+          // A call the proxy blocked means the task did not finish, unless an outcome says it did.
+          var blocked = spans.some(function (x) { return String(x.status || "").toLowerCase() === "blocked"; }) ? ["blocked"] : [];
+          var traceResult = taskResult(blocked.concat(spans.map(function (x) { return x.trace_outcome; })), traceFailed);
+          if (traceResult[0]) successful += 1;
+          if (traceResult[1]) withoutOutcome += 1;
 
           var traceRetryWaste = 0.0;
           var loopedTools = [];
@@ -908,6 +937,8 @@
           auditFeeUsd: auditFeeUsd,
           totalRecords: totalRecords,
           totalSessions: traceOrder.length,
+          successful: successful,
+          withoutOutcome: withoutOutcome,
           totalSpend: totalSpend,
           recoverable: retryLoopWaste + failureTaxWaste + modelOverprovisionWaste,
           breakdown: {
@@ -960,6 +991,8 @@
         }
 
         var totalSpend = 0.0;
+        var successful = 0;
+        var withoutOutcome = 0;
         var redundantActionWaste = 0.0;
         var noCrmImpactWaste = 0.0;
         var offenders = [];
@@ -1001,6 +1034,13 @@
             return Boolean(failStates[String(x.outcome_status || "").toLowerCase()]);
           });
 
+          var sessionResult = taskResult(
+            crmUpdated ? ["completed"] : rows.map(function (x) { return x.outcome_status; }),
+            failed && !crmUpdated
+          );
+          if (sessionResult[0]) successful += 1;
+          if (sessionResult[1]) withoutOutcome += 1;
+
           var sNoImpact = 0.0;
           if (!crmUpdated && failed) {
             sNoImpact = Math.max(0.0, sCost - sRedundant);
@@ -1029,6 +1069,8 @@
           auditFeeUsd: auditFeeUsd,
           totalRecords: totalRecords,
           totalSessions: sessionOrder.length,
+          successful: successful,
+          withoutOutcome: withoutOutcome,
           totalSpend: totalSpend,
           recoverable: redundantActionWaste + noCrmImpactWaste,
           breakdown: {
@@ -1055,6 +1097,8 @@
 
         var totalRecords = 0;
         var totalSpend = 0.0;
+        var successful = 0;
+        var withoutOutcome = 0;
         var reopenedWaste = 0.0;
         var escalatedWaste = 0.0;
         var offenders = [];
@@ -1079,6 +1123,8 @@
             escalatedWaste += billed;
             waste = billed;
             reasons.push("billed_despite_human_escalation");
+          } else {
+            successful += 1;
           }
 
           if (waste > 0) {
@@ -1097,6 +1143,8 @@
           auditFeeUsd: auditFeeUsd,
           totalRecords: totalRecords,
           totalSessions: totalRecords,
+          successful: successful,
+          withoutOutcome: withoutOutcome,
           totalSpend: totalSpend,
           recoverable: reopenedWaste + escalatedWaste,
           breakdown: {
@@ -1118,6 +1166,13 @@
         });
       }
 
+      function successLine(s) {
+        if (s.cost_per_successful_task_usd === null) return "n/a (no successful tasks in this window)";
+        var line = fmtMoney(s.cost_per_successful_task_usd, 2) + " (" + s.successful_tasks.toLocaleString("en-US") + " of " + s.total_sessions.toLocaleString("en-US") + " tasks)";
+        if (s.tasks_without_outcome) line += ". " + s.tasks_without_outcome.toLocaleString("en-US") + " had no recorded outcome and count as successful because no failure was logged";
+        return line;
+      }
+
       function renderMarkdown(s, label) {
         var lbl = label ? " (" + label + ")" : "";
         var wastePct = s.total_spend_usd > 0 ? (s.recoverable_waste_usd / s.total_spend_usd) * 100.0 : 0.0;
@@ -1128,6 +1183,7 @@
           "- **Source Format:** `" + s.source_format + "`",
           "- **Sample Window:** " + s.window_days + " days (" + s.total_records.toLocaleString("en-US") + " records across " + s.total_sessions.toLocaleString("en-US") + " traces/sessions)",
           "- **Observed Window Spend:** " + fmtMoney(s.total_spend_usd, 2),
+          "- **Cost per Successful Task:** " + successLine(s),
           "- **Verifiable Recoverable Waste (Window):** " + fmtMoney(s.recoverable_waste_usd, 2) + " (" + wastePct.toFixed(1) + "%)",
           "- **Annualized Spend Run-Rate:** " + fmtMoney(s.annualized_spend_usd, 2) + "/yr",
           "- **Annualized Recoverable Waste:** **" + fmtMoney(s.annualized_recoverable_usd, 2) + "/yr**",
@@ -1219,6 +1275,8 @@
 
         function renderSummaryToDom(s, elapsedMs) {
           var wastePct = s.total_spend_usd > 0 ? (s.recoverable_waste_usd / s.total_spend_usd) * 100.0 : 0.0;
+          document.getElementById("kpi-success").textContent = s.cost_per_successful_task_usd === null ? "n/a" : fmtMoney(s.cost_per_successful_task_usd, 2);
+          document.getElementById("kpi-success-sub").textContent = s.successful_tasks + " of " + s.total_sessions + " tasks" + (s.tasks_without_outcome ? " · " + s.tasks_without_outcome + " with no recorded outcome" : "");
           document.getElementById("kpi-spend").textContent = fmtMoney(s.total_spend_usd, 2);
           document.getElementById("kpi-records").textContent = s.total_records + " records · " + s.total_sessions + " sessions";
           document.getElementById("kpi-waste").textContent = fmtMoney(s.recoverable_waste_usd, 2);
