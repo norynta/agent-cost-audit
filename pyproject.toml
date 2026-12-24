@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-cost-audit"
-version = "0.5.0"
-description = "Zero-dependency AI-agent runtime circuit breaker, MCP tool firewall & trace-cost audit CLI"
+version = "0.6.0"
+description = "Measure and lower the cost per successful AI agent task: trace audit CLI, spend limits, loop breaker and MCP tool firewall"
 readme = "README.md"
 license = {text = "MIT"}
 authors = [{name = "Norynta", email = "support@norynta.com"}]

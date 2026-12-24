@@ -396,7 +396,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;colo
 async function tick(){
   try{
     const s = await (await fetch('/_norynta/stats')).json();
-    document.getElementById('ver').textContent = 'v' + (s.version || '0.4.0');
+    document.getElementById('ver').textContent = 'v' + (s.version || '');
     document.getElementById('cost').textContent = '$' + Number(s.total_cost_usd||0).toFixed(4);
     document.getElementById('saved').textContent = '$' + Number(s.estimated_saved_usd||0).toFixed(4);
     document.getElementById('loops').textContent = s.blocked_loops || 0;

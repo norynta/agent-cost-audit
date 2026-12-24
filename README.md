@@ -1,6 +1,17 @@
-# Norynta AI — `agent-cost-audit` (`v0.5.0`)
+# Norynta AI — `agent-cost-audit` (`v0.6.0`)
 
-Find repeated calls and failed runs in AI agent traces. The Python 3.9+ proxy can block repeated requests and unwanted tool calls. Use the CLI, GitHub Action or browser demo to investigate costs without sending traces to a model.
+**What does each successful AI agent task cost you?** This tool divides your total agent spend by the tasks that succeeded, then shows which failed runs and repeated calls raise the number. The Python 3.9+ proxy helps lower it by blocking repeated requests and unwanted tool calls. Use the CLI, GitHub Action or browser demo without sending traces to a model.
+
+```text
+Observed Window Spend: $113.00
+Cost per Successful Task: $37.67 (3 of 4 tasks)
+```
+
+That is the bundled synthetic demo (`agent-cost-audit demo`).
+
+### How a task is counted
+
+One `trace_id` is one task. A task that ended in an error, timeout or escalation is not successful. Otherwise a recorded `trace_outcome` decides, such as `success` or `failed`. A task with a call the proxy blocked is not successful unless its outcome says so. A task with no failure and no recorded outcome counts as successful, and the report says how many there were, so record outcomes for a number you can trust. When you log through the proxy, send the same `X-Norynta-Trace-Id` header on every call of a task. Without it, each call counts as its own task.
 
 [Explore a seven-day sample audit](https://norynta.com/pilots/agent-cost-audit/?utm_source=github&utm_medium=referral&utm_campaign=agent-cost-audit&utm_content=readme-v1). See why the tool flags $34 from two repeated CRM lookups and what to check before cutting retries.
 

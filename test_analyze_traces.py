@@ -11,6 +11,7 @@ from pathlib import Path
 from analyze_traces import (
     analyze_flex_csv,
     analyze_jsonl,
+    analyze_jsonl_text,
     analyze_resolution_csv,
     evaluate_48h_demand_gate,
     evaluate_48h_robotics_gate,
@@ -47,6 +48,31 @@ class TestAnalyzeTraces(unittest.TestCase):
         self.assertAlmostEqual(res.breakdown["model_overprovisioning_usd"], 0.80, places=2)
         self.assertAlmostEqual(res.recoverable_waste_usd, 3.60, places=2)
         self.assertFalse(res.passes_3x_fee_bar)  # $3.60 * 365/7 = $187.71 < $2,997
+
+    def test_cost_per_successful_task(self) -> None:
+        rows = [
+            {"trace_id": "won", "cost_usd": 1.00, "status": "ok", "trace_outcome": "success"},
+            {"trace_id": "lost", "cost_usd": 2.00, "status": "ok", "trace_outcome": "failed"},
+            {"trace_id": "crashed", "cost_usd": 3.00, "status": "error"},
+            {"trace_id": "unknown", "cost_usd": 4.00, "status": "ok"},
+        ]
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.jsonl"
+            p.write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+            res = analyze_jsonl(p)
+            p.write_text(json.dumps(rows[2]), encoding="utf-8")
+            none_ok = analyze_jsonl(p)
+        # All $10 of spend is divided by the two tasks that did not fail.
+        self.assertEqual((res.successful_tasks, res.tasks_without_outcome), (2, 1))
+        self.assertEqual(res.cost_per_successful_task_usd, 5.00)
+        self.assertIn("1 had no recorded outcome", render_markdown(res))
+        self.assertIsNone(none_ok.cost_per_successful_task_usd)
+        stopped = [{"trace_id": "b", "cost_usd": 1.0, "status": "ok"}, {"trace_id": "b", "cost_usd": 0, "status": "blocked"}]
+        finished = stopped + [{"trace_id": "b", "cost_usd": 0, "status": "ok", "trace_outcome": "success"}]
+        for spans, want in ((stopped, 0), (finished, 1)):
+            text = "\n".join(json.dumps(r) for r in spans)
+            self.assertEqual(analyze_jsonl_text(text).successful_tasks, want)
+        self.assertIn("no successful tasks", render_markdown(none_ok))
 
     def test_jsonl_no_double_counting_on_failed_loop(self) -> None:
         rows = [

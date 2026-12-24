@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 ZERO_LIABILITY_DISCLAIMER = (
     "DISCLAIMER: Informational technical cost & reliability audit only. "
@@ -95,6 +95,19 @@ def _to_float(val: Any, default: float = 0.0) -> float:
         return default
 
 
+SUCCESS_OUTCOMES = frozenset({"ok", "success", "successful", "succeeded", "completed", "resolved", "recovered"})
+
+
+def _task_result(outcomes: list[Any], failed: bool) -> tuple[bool, bool]:
+    """Return (successful, assumed). Without a recorded outcome, a task with no failure is assumed successful."""
+    recorded = [str(o).strip().lower() for o in outcomes if o is not None and str(o).strip()]
+    if failed:
+        return False, False
+    if recorded:
+        return recorded[-1] in SUCCESS_OUTCOMES, False
+    return True, True
+
+
 def _to_bool(val: Any) -> bool:
     if isinstance(val, bool):
         return val
@@ -128,6 +141,9 @@ class AuditSummary:
     breakdown: dict[str, float]
     top_offenders: list[dict[str, Any]]
     notes: list[str]
+    successful_tasks: int = 0
+    tasks_without_outcome: int = 0
+    cost_per_successful_task_usd: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -144,6 +160,9 @@ class AuditSummary:
             "breakdown": dict(self.breakdown),
             "top_offenders": [dict(item) for item in self.top_offenders],
             "notes": list(self.notes),
+            "successful_tasks": self.successful_tasks,
+            "tasks_without_outcome": self.tasks_without_outcome,
+            "cost_per_successful_task_usd": self.cost_per_successful_task_usd,
         }
 
 
@@ -171,6 +190,7 @@ def analyze_jsonl_text(text: str, window_days: int = 7, audit_fee_usd: float = 9
     retry_loop_waste = 0.0
     failure_tax_waste = 0.0
     model_overprovision_waste = 0.0
+    successful = without_outcome = 0
     offenders: list[dict[str, Any]] = []
 
     for trace_id, spans in traces.items():
@@ -182,6 +202,12 @@ def analyze_jsonl_text(text: str, window_days: int = 7, audit_fee_usd: float = 9
             str(s.get("status", "")).lower() in {"error", "failed", "timeout", "escalated"}
             for s in spans
         ) and not any(str(s.get("trace_outcome", "")).lower() == "recovered" for s in spans)
+
+        # A call the proxy blocked means the task did not finish, unless an outcome says it did.
+        blocked = ["blocked"] if any(str(s.get("status", "")).lower() == "blocked" for s in spans) else []
+        ok, assumed = _task_result(blocked + [s.get("trace_outcome") for s in spans], trace_failed)
+        successful += ok
+        without_outcome += assumed
 
         # 2. Retry loops: same tool_name called > 2 times in one trace
         tool_counts: dict[str, list[float]] = defaultdict(list)
@@ -249,6 +275,8 @@ def analyze_jsonl_text(text: str, window_days: int = 7, audit_fee_usd: float = 9
         audit_fee_usd=audit_fee_usd,
         total_records=total_records,
         total_sessions=len(traces),
+        successful=successful,
+        without_outcome=without_outcome,
         total_spend=total_spend,
         recoverable=recoverable,
         breakdown={
@@ -295,6 +323,7 @@ def analyze_flex_csv_text(text: str, window_days: int = 7, audit_fee_usd: float 
     total_spend = 0.0
     redundant_action_waste = 0.0
     no_crm_impact_waste = 0.0
+    successful = without_outcome = 0
     offenders: list[dict[str, Any]] = []
 
     for sid, rows in sessions.items():
@@ -309,6 +338,12 @@ def analyze_flex_csv_text(text: str, window_days: int = 7, audit_fee_usd: float 
         s_redundant = sum(sum(costs[2:]) for costs in action_counts.values() if len(costs) > 2)
         crm_updated = any(_to_bool(r.get("crm_record_updated")) for r in rows)
         failed = all(str(r.get("outcome_status", "")).lower() in {"abandoned", "failed", "escalated"} for r in rows)
+
+        ok, assumed = _task_result(
+            ["completed"] if crm_updated else [r.get("outcome_status") for r in rows], failed and not crm_updated
+        )
+        successful += ok
+        without_outcome += assumed
 
         s_no_impact = 0.0
         if not crm_updated and failed:
@@ -340,6 +375,8 @@ def analyze_flex_csv_text(text: str, window_days: int = 7, audit_fee_usd: float 
         audit_fee_usd=audit_fee_usd,
         total_records=total_records,
         total_sessions=len(sessions),
+        successful=successful,
+        without_outcome=without_outcome,
         total_spend=total_spend,
         recoverable=recoverable,
         breakdown={
@@ -371,6 +408,7 @@ def analyze_resolution_csv_text(text: str, window_days: int = 7, audit_fee_usd: 
     total_spend = 0.0
     reopened_waste = 0.0
     escalated_waste = 0.0
+    successful = 0
     offenders: list[dict[str, Any]] = []
 
     for row in reader:
@@ -393,6 +431,8 @@ def analyze_resolution_csv_text(text: str, window_days: int = 7, audit_fee_usd: 
             escalated_waste += billed
             waste = billed
             reasons.append("billed_despite_human_escalation")
+        else:
+            successful += 1
 
         if waste > 0:
             offenders.append(
@@ -411,6 +451,8 @@ def analyze_resolution_csv_text(text: str, window_days: int = 7, audit_fee_usd: 
         audit_fee_usd=audit_fee_usd,
         total_records=total_records,
         total_sessions=total_records,
+        successful=successful,
+        without_outcome=0,
         total_spend=total_spend,
         recoverable=recoverable,
         breakdown={
@@ -436,6 +478,8 @@ def _build_summary(
     audit_fee_usd: float,
     total_records: int,
     total_sessions: int,
+    successful: int,
+    without_outcome: int,
     total_spend: float,
     recoverable: float,
     breakdown: dict[str, float],
@@ -460,11 +504,23 @@ def _build_summary(
         breakdown=breakdown,
         top_offenders=top,
         notes=notes,
+        successful_tasks=successful,
+        tasks_without_outcome=without_outcome,
+        cost_per_successful_task_usd=round(total_spend / successful, 2) if successful else None,
     )
 
 
 def render_json(summary: AuditSummary) -> str:
     return json.dumps(summary.to_dict(), indent=2) + "\n"
+
+
+def _success_line(s: AuditSummary) -> str:
+    if s.cost_per_successful_task_usd is None:
+        return "n/a (no successful tasks in this window)"
+    line = f"${s.cost_per_successful_task_usd:,.2f} ({s.successful_tasks:,} of {s.total_sessions:,} tasks)"
+    if s.tasks_without_outcome:
+        line += f". {s.tasks_without_outcome:,} had no recorded outcome and count as successful because no failure was logged"
+    return line
 
 
 def render_markdown(s: AuditSummary, label: str = "", include_cta: bool = True) -> str:
@@ -476,6 +532,7 @@ def render_markdown(s: AuditSummary, label: str = "", include_cta: bool = True) 
         f"- **Source Format:** `{s.source_format}`",
         f"- **Sample Window:** {s.window_days} days ({s.total_records:,} records across {s.total_sessions:,} traces/sessions)",
         f"- **Observed Window Spend:** ${s.total_spend_usd:,.2f}",
+        f"- **Cost per Successful Task:** {_success_line(s)}",
         f"- **Verifiable Recoverable Waste (Window):** ${s.recoverable_waste_usd:,.2f} ({waste_pct:.1f}%)",
         f"- **Annualized Spend Run-Rate:** ${s.annualized_spend_usd:,.2f}/yr",
         f"- **Annualized Recoverable Waste:** **${s.annualized_recoverable_usd:,.2f}/yr**",
