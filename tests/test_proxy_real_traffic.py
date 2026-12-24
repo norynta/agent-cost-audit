@@ -7,13 +7,15 @@ import json
 import re
 import threading
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-from agent_cost_audit.analyzer import MODEL_PRICING_PER_1M, analyze_jsonl_text
-from agent_cost_audit.cli import _build_proxy_parser
+from agent_cost_audit.analyzer import LONG_PROMPT_PRICING_PER_1M, MODEL_PRICING_PER_1M, PRICE_OVERRIDES, analyze_jsonl_text
+from agent_cost_audit.cloud import estimate_ceiling_usd
+from agent_cost_audit.cli import _build_proxy_parser, main
 from agent_cost_audit.proxy import (
     BudgetGuard,
     ProxyConfig,
@@ -187,6 +189,27 @@ class PriceTests(unittest.TestCase):
         self.assertAlmostEqual(estimate_cost_usd("claude-haiku-5-5", 100_000, 0), 0.01)
         self.assertAlmostEqual(estimate_cost_usd("claude-haiku-5-5", 200_000, 0), 0.10)
 
+    def test_openai_and_gemini_prices(self) -> None:
+        for model, total in (
+            ("gpt-6.3-astra", 48), ("gpt-6-astra", 60), ("gpt-6.2-sol", 12), ("gpt-6-luna", 0.6), ("gpt-5.5", 35),
+            ("gpt-5.5-pro", 210), ("gpt-5.4-mini-2026-03", 5.25), ("gemini-4-carbon", 24), ("gemini-2.5-flash-lite", 0.5),
+        ):
+            one = estimate_cost_usd(model, 100_000, 0) + estimate_cost_usd(model, 0, 100_000)
+            self.assertAlmostEqual(one * 10, total, msg=model)
+        self.assertAlmostEqual(estimate_cost_usd("gpt-6.3-astra", 300_000, 0), 4.8)
+
+    def test_unknown_models_count_as_expensive(self) -> None:
+        self.assertAlmostEqual(estimate_cost_usd("brand-new-model", 10**6, 10**6), 60)
+        self.assertAlmostEqual(estimate_cost_usd("gpt-7-pro", 10**6, 10**6), 210)
+        self.assertGreaterEqual(estimate_ceiling_usd({"model": "brand-new-model", "max_tokens": 10**6}), 50)
+        with mock.patch.dict(PRICE_OVERRIDES, {"brand-new": (1.0, 2.0)}):
+            self.assertAlmostEqual(estimate_cost_usd("brand-new-model", 10**6, 10**6), 3)
+
+    def test_bad_price_option_is_refused(self) -> None:
+        for bad in ("x", "x=1", "x=a,b", "=1,2", "x=-1,2", "x=nan,1"):
+            with mock.patch("sys.stderr"):
+                self.assertEqual(main(["proxy", "--price", bad]), 2, bad)
+
     def test_cached_tokens_cost_money(self) -> None:
         usage = {"input_tokens": 0, "cache_read_input_tokens": 1_000_000, "cache_creation_input_tokens": 1_000_000}
         self.assertAlmostEqual(cache_cost_usd(MODEL, {"usage": usage}), 0.4 + 5.0)
@@ -198,6 +221,9 @@ class PriceTests(unittest.TestCase):
         table = html.split("var MODEL_PRICING_PER_1M = {", 1)[1].split("};", 1)[0]
         found = {k: (float(a), float(b)) for k, a, b in re.findall(r'"([^"]+)": \[([\d.]+), ([\d.]+)\]', table)}
         self.assertEqual(found, MODEL_PRICING_PER_1M)
+        table = html.split("var LONG_PROMPT_PRICING_PER_1M = {", 1)[1].split("};", 1)[0]
+        found = {k: (int(n), float(a), float(b)) for k, n, a, b in re.findall(r'"([^"]+)": \[(\d+), ([\d.]+), ([\d.]+)\]', table)}
+        self.assertEqual(found, LONG_PROMPT_PRICING_PER_1M)
 
 
 class DefaultTests(unittest.TestCase):

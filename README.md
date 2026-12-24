@@ -1,4 +1,4 @@
-# Norynta AI — `agent-cost-audit` (`v0.8.0`)
+# Norynta AI — `agent-cost-audit` (`v0.8.1`)
 
 **What does each successful AI agent task cost you?** This tool divides your total agent spend by the tasks that succeeded, then shows which failed runs and repeated calls raise the number. The Python 3.9+ proxy limits spend and blocks runaway loops and unwanted tool calls. It is a safety net: in [our own benchmark](benchmark/README.md) it did not make a well-behaved agent cheaper. Use the CLI, GitHub Action or browser demo without sending traces to a model.
 
@@ -59,6 +59,10 @@ docker run -p 8787:8787 norynta-runtime --max-cost-usd 50 --block-tools "delete_
 ### How spend thresholds work
 
 The proxy checks recorded spend before forwarding each request. It updates the total after receiving usage. At a $0.90 threshold, two $0.50 calls can both succeed. Recorded spend then reaches $1.00 and the third request returns HTTP `429` without reaching the provider. See the [local test](tests/test_proxy.py) for this example.
+
+**Prices.** Spend is counted from list prices for current OpenAI, Claude and Gemini models, read on 24 December 2026. A model that is not in the table counts as an expensive one ($10 in and $50 out per 1M tokens, or $30 and $180 for a "-pro" model), so the limit stops early instead of late, and the proxy tells you. Set your own with `--price my-model=0.50,2.00`. Fast or priority tiers cost more than we count: use `--price` for them.
+
+**Upgrade to v0.8.1 if you set a limit.** Earlier versions counted GPT-6 Astra at a fifth to a third of its price and GPT-5.5 Pro at as little as a twelfth, so a limit let too much through.
 
 In-flight requests can exceed the threshold. Missing usage or estimated pricing can make totals differ from the invoice. Totals are local to the running proxy and reset on restart. If your budget cannot be exceeded, use a separately enforced provider limit.
 

@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Sequence
 
 from .analyzer import (
+    PRICE_OVERRIDES,
     AuditSummary,
     __version__,
     analyze_flex_csv,
@@ -141,6 +142,13 @@ def _build_proxy_parser() -> argparse.ArgumentParser:
         ),
     )
     p.add_argument(
+        "--price",
+        action="append",
+        default=[],
+        metavar="MODEL=IN,OUT",
+        help="Your price in USD per 1M tokens for a model, e.g. my-model=0.50,2.00. Repeat for more models",
+    )
+    p.add_argument(
         "--shared-budget",
         choices=("stop", "continue"),
         default=None,
@@ -252,6 +260,16 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if raw_argv[0] == "proxy":
         args = _build_proxy_parser().parse_args(raw_argv[1:])
+        for item in args.price:
+            try:
+                name, rates = item.rsplit("=", 1)
+                rate_in, rate_out = (float(x) for x in rates.split(","))
+                if not name.strip() or not (0 <= rate_in < 10_000 and 0 <= rate_out < 10_000):
+                    raise ValueError
+            except ValueError:
+                sys.stderr.write(f"--price must look like my-model=0.50,2.00 (got {item!r})\n")
+                return 2
+            PRICE_OVERRIDES[name.strip().lower()] = (rate_in, rate_out)
         shared = None
         if args.shared_budget:
             try:
