@@ -30,6 +30,7 @@ from typing import Any
 from urllib.parse import urljoin
 
 from .analyzer import __version__, price_per_1m
+from .cloud import SharedBudget
 
 HOP_BY_HOP_HEADERS = frozenset(
     {
@@ -223,6 +224,7 @@ class ProxyConfig:
     timeout_sec: float = 120.0
     log_file: Path | None = None
     blocked_tools: tuple[str, ...] = ()
+    shared_budget: SharedBudget | None = None
 
 
 def extract_requested_tools(payload: dict[str, Any]) -> list[str]:
@@ -458,6 +460,10 @@ class BudgetGuard:
                 self.blocked_tools += 1
         return blocked
 
+    def count_shared_refusal(self) -> None:
+        with self._lock:
+            self.blocked_budget += 1
+
     def stats(self) -> dict[str, Any]:
         with self._lock:
             return {
@@ -652,9 +658,30 @@ def _make_handler(guard: BudgetGuard) -> type[BaseHTTPRequestHandler]:
                 )
                 return
 
+            reservation = ""
+            shared = guard.config.shared_budget
+            if shared is not None and payload.get("model"):
+                reserved, why = shared.reserve(trace_id, payload)
+                if reserved is None:
+                    guard.count_shared_refusal()
+                    self._send_json(
+                        429,
+                        {
+                            "error": {
+                                "type": "norynta_shared_budget",
+                                "code": "norynta_shared_budget",
+                                "message": f"Norynta shared budget refused this call: {why}. See {shared.url}/w",
+                            }
+                        },
+                        extra_headers={"X-Norynta-Blocked": f"shared_{why}", "X-Should-Retry": "false"},
+                    )
+                    return
+                reservation = reserved
+
             self._forward(
                 "POST",
                 raw_body,
+                reservation=reservation,
                 session_id=session_id,
                 trace_id=trace_id,
                 model=model,
@@ -670,6 +697,7 @@ def _make_handler(guard: BudgetGuard) -> type[BaseHTTPRequestHandler]:
             trace_id: str = "",
             model: str = "unknown",
             fingerprint: str = "",
+            reservation: str = "",
         ) -> None:
             base = guard.config.upstream_url.rstrip("/") + "/"
             target_url = urljoin(base, self.path.lstrip("/"))
@@ -701,6 +729,10 @@ def _make_handler(guard: BudgetGuard) -> type[BaseHTTPRequestHandler]:
                 resp_headers = list(err.headers.items()) if err.headers else []
             except urllib.error.URLError as err:
                 guard.forget_attempt(session_id, fingerprint)
+                if guard.config.shared_budget is not None:
+                    guard.config.shared_budget.settle(
+                        reservation, cost_usd=0.0, tokens_in=0, tokens_out=0, model=model, status="error"
+                    )
                 self._send_json(
                     502,
                     {
@@ -747,6 +779,16 @@ def _make_handler(guard: BudgetGuard) -> type[BaseHTTPRequestHandler]:
                     if parsed_resp_obj is not None
                     else None
                 )
+                # A good answer without usage data has an unknown cost, so it stays charged at the estimate.
+                if guard.config.shared_budget is not None and (cost_usd > 0 or status_code >= 400):
+                    guard.config.shared_budget.settle(
+                        reservation,
+                        cost_usd=cost_usd,
+                        tokens_in=prompt_tokens,
+                        tokens_out=completion_tokens,
+                        model=resp_model,
+                        status="blocked" if blocked_resp_tool is not None else "ok" if status_code < 400 else "error",
+                    )
                 if blocked_resp_tool is not None:
                     guard.write_log(
                         {

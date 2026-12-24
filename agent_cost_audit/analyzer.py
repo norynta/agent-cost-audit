@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-__version__ = "0.7.1"
+__version__ = "0.8.0"
 
 ZERO_LIABILITY_DISCLAIMER = (
     "DISCLAIMER: Informational technical cost & reliability audit only. "

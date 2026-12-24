@@ -1,6 +1,6 @@
-# Norynta AI — `agent-cost-audit` (`v0.7.1`)
+# Norynta AI — `agent-cost-audit` (`v0.8.0`)
 
-**What does each successful AI agent task cost you?** This tool divides your total agent spend by the tasks that succeeded, then shows which failed runs and repeated calls raise the number. The Python 3.9+ proxy helps lower it by blocking repeated requests and unwanted tool calls. Use the CLI, GitHub Action or browser demo without sending traces to a model.
+**What does each successful AI agent task cost you?** This tool divides your total agent spend by the tasks that succeeded, then shows which failed runs and repeated calls raise the number. The Python 3.9+ proxy limits spend and blocks runaway loops and unwanted tool calls. It is a safety net: in [our own benchmark](benchmark/README.md) it did not make a well-behaved agent cheaper. Use the CLI, GitHub Action or browser demo without sending traces to a model.
 
 ```text
 Observed Window Spend: $113.00
@@ -80,6 +80,23 @@ Versions before v0.7.0 missed real SDK traffic. All four faults are fixed and te
 - **Streamed replies** had the same problem. The proxy now reads usage and tool calls from the stream. It buffers the full reply first, so tokens do not arrive live. OpenAI streams only report usage when you set `stream_options: {"include_usage": true}`.
 - **Tool loops** were not caught, because each repeated call carries a new ID. An agent that polls a tool and keeps getting the identical answer now also trips the breaker after `--max-retries`. Raise it, or set it to `0`, for agents that poll on purpose.
 - **Current Claude models** were missing from the price table, and cached prompt tokens were not counted.
+
+## One limit for all your proxies (beta)
+
+The limits above belong to one running proxy. To share one limit across processes and servers, create a free workspace at [runtime.norynta.com](https://runtime.norynta.com/?utm_source=github-readme), set your limits there and start each proxy with its key:
+
+```bash
+export NORYNTA_KEY=nrt_...
+agent-cost-audit proxy --upstream https://api.anthropic.com --shared-budget stop
+agent-cost-audit outcome invoice-1042 success   # the id you sent as X-Norynta-Trace-Id
+```
+
+- **Before each call** the proxy reserves a cautious estimate: the prompt, plus the `max_tokens` you set or 4,096. If that would pass a limit, the call gets HTTP `429` with `norynta_shared_budget` and never reaches the model. The real cost replaces the estimate afterwards.
+- **It is an estimate.** Hidden reasoning, files or long answers without `max_tokens` can cost more than was reserved.
+- **If the service cannot be reached,** `stop` refuses calls and `continue` lets them through without the shared limit.
+- **What is sent:** task id, model, token counts, cost and status. Prompts, answers and provider keys stay with you.
+
+Without `--shared-budget` nothing is sent.
 
 ## Spending limits for agents that pay with x402
 
