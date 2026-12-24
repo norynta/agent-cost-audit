@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import json
+import sqlite3
 import sys
 from pathlib import Path
 from typing import Sequence
@@ -18,6 +20,7 @@ from .analyzer import (
     render_json,
     render_markdown,
 )
+from .payments import read_ledger
 from .proxy import ProxyConfig, create_proxy_server
 
 
@@ -245,6 +248,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         finally:
             server.server_close()
         return 0
+
+    if raw_argv[0] == "payments":
+        p = argparse.ArgumentParser(
+            prog="agent-cost-audit payments",
+            description="Report what an agent paid over x402 and check the ledger for edits.",
+        )
+        p.add_argument("ledger", type=Path, help="Ledger file written by PaymentGuard")
+        try:
+            report = read_ledger(p.parse_args(raw_argv[1:]).ledger)
+        except (OSError, sqlite3.Error) as exc:
+            sys.stderr.write(f"error: {exc}\n")
+            return 2
+        sys.stdout.write(json.dumps(report, indent=2) + "\n")
+        return 0 if report["intact"] else 1
 
     has_format_flag = any(arg == "--format" or arg.startswith("--format=") for arg in raw_argv)
 
