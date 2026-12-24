@@ -1,4 +1,4 @@
-# Norynta AI — `agent-cost-audit` (`v0.7.0`)
+# Norynta AI — `agent-cost-audit` (`v0.7.1`)
 
 **What does each successful AI agent task cost you?** This tool divides your total agent spend by the tasks that succeeded, then shows which failed runs and repeated calls raise the number. The Python 3.9+ proxy helps lower it by blocking repeated requests and unwanted tool calls. Use the CLI, GitHub Action or browser demo without sending traces to a model.
 
@@ -41,7 +41,7 @@ python3 -m agent_cost_audit proxy \
   --upstream https://api.openai.com \
   --max-cost-usd 25.00 \
   --max-session-cost-usd 2.00 \
-  --max-retries 3 \
+  --max-retries 10 \
   --block-tools "delete_*,drop_*,exec_*,shell_*" \
   --log-file ./norynta-traces.jsonl
 
@@ -68,9 +68,13 @@ In-flight requests can exceed the threshold. Missing usage or estimated pricing 
 - **Cryptographic JSONL Audit Trail** (`--log-file`): logs every allowed & blocked call with a `receipt_sha256`, directly auditable by `agent-cost-audit <log> --format jsonl`.
 - **Live Telemetry**: `GET http://127.0.0.1:8787/_norynta/stats` reports live spend, blocked loops, blocked tools, and estimated dollars saved.
 
-### Upgrade to v0.7.0 if you use the proxy
+### What the loop breaker does and does not save
 
-Earlier versions missed real SDK traffic. All four faults are fixed and tested:
+We [tested it on 560 agent runs](benchmark/README.md). With an agent that already gives up by itself, it brought no real saving. A limit of 3 halved the cost of tasks that could not succeed, but also stopped 1 in 5 tasks that would have. The default is therefore 10: a safety net for an agent that never stops, not a way to trim a healthy one. Set it lower only for agents that never wait on slow tools.
+
+### Upgrade to v0.7.1 if you use the proxy
+
+Versions before v0.7.0 missed real SDK traffic. All four faults are fixed and tested:
 
 - **Compressed replies** (most SDKs ask for them) were not read. Spend was recorded as $0 and blocked tools got through.
 - **Streamed replies** had the same problem. The proxy now reads usage and tool calls from the stream. It buffers the full reply first, so tokens do not arrive live. OpenAI streams only report usage when you set `stream_options: {"include_usage": true}`.

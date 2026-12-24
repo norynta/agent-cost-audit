@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from agent_cost_audit.analyzer import MODEL_PRICING_PER_1M, analyze_jsonl_text
+from agent_cost_audit.cli import _build_proxy_parser
 from agent_cost_audit.proxy import (
     BudgetGuard,
     ProxyConfig,
@@ -157,6 +158,21 @@ class LoopTests(unittest.TestCase):
         self.assertTrue(all(self._allowed([self._anthropic(i, query=str(i)) for i in range(8)])))
         self.assertTrue(all(self._allowed([self._anthropic(i, result=str(i)) for i in range(8)])))
 
+    def test_provider_retries_are_not_a_loop(self) -> None:
+        guard = BudgetGuard(ProxyConfig(max_retries=3))
+        for status in (429, 529, 503, 500, 429, 200, 200, 200):
+            decision = guard.check_request("s", "/v1/x", self._anthropic(0))
+            self.assertTrue(decision.allowed)
+            guard.record_completion(
+                session_id="s",
+                model=MODEL,
+                fingerprint=decision.fingerprint,
+                prompt_tokens=0,
+                completion_tokens=0,
+                status_code=status,
+            )
+        self.assertFalse(guard.check_request("s", "/v1/x", self._anthropic(0)).allowed)
+
     def test_different_mcp_calls_are_not_a_loop(self) -> None:
         calls = [{"method": "tools/call", "params": {"name": "f", "arguments": {"n": i}}} for i in range(8)]
         self.assertTrue(all(self._allowed(calls)))
@@ -182,6 +198,22 @@ class PriceTests(unittest.TestCase):
         table = html.split("var MODEL_PRICING_PER_1M = {", 1)[1].split("};", 1)[0]
         found = {k: (float(a), float(b)) for k, a, b in re.findall(r'"([^"]+)": \[([\d.]+), ([\d.]+)\]', table)}
         self.assertEqual(found, MODEL_PRICING_PER_1M)
+
+
+class DefaultTests(unittest.TestCase):
+    def test_default_limit_leaves_room_for_slow_tools(self) -> None:
+        self.assertEqual(ProxyConfig().max_retries, 10)
+        self.assertEqual(_build_proxy_parser().parse_args([]).max_retries, 10)
+
+    def test_blocked_calls_tell_sdks_not_to_retry(self) -> None:
+        proxy, _ = create_proxy_server(ProxyConfig(port=0, max_cost_usd=0.0))
+        threading.Thread(target=proxy.serve_forever, daemon=True).start()
+        self.addCleanup(proxy.server_close)
+        self.addCleanup(proxy.shutdown)
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            urllib.request.urlopen(f"http://127.0.0.1:{proxy.server_port}/v1/messages", data=b"{}", timeout=5)
+        with caught.exception as err:
+            self.assertEqual((err.code, err.headers["X-Should-Retry"]), (429, "false"))
 
 
 class StreamParsingTests(unittest.TestCase):

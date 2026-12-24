@@ -218,7 +218,7 @@ class ProxyConfig:
     port: int = 8787
     max_cost_usd: float | None = None
     max_session_cost_usd: float | None = None
-    max_retries: int = 3
+    max_retries: int = 10
     loop_window_sec: float = 300.0
     timeout_sec: float = 120.0
     log_file: Path | None = None
@@ -425,7 +425,16 @@ class BudgetGuard:
                 self._fp_last_cost[fingerprint] = cost
             if status_code >= 400:
                 self.upstream_errors += 1
+        if status_code == 429 or status_code >= 500:
+            self.forget_attempt(session_id, fingerprint)
         return cost
+
+    def forget_attempt(self, session_id: str, fingerprint: str) -> None:
+        """Do not count a call the provider never answered: SDKs resend those by themselves."""
+        with self._lock:
+            attempts = self._fp_timestamps.get((session_id, fingerprint))
+            if attempts:
+                attempts.pop()
 
     def write_log(self, record: dict[str, Any]) -> None:
         if self.config.log_file is None:
@@ -635,7 +644,11 @@ def _make_handler(guard: BudgetGuard) -> type[BaseHTTPRequestHandler]:
                             "message": decision.message,
                         }
                     },
-                    extra_headers={"X-Norynta-Blocked": decision.reason},
+                    extra_headers={
+                        "X-Norynta-Blocked": decision.reason,
+                        # The OpenAI and Anthropic SDKs would otherwise resend a blocked call.
+                        "X-Should-Retry": "false",
+                    },
                 )
                 return
 
@@ -687,6 +700,7 @@ def _make_handler(guard: BudgetGuard) -> type[BaseHTTPRequestHandler]:
                 resp_body = err.read()
                 resp_headers = list(err.headers.items()) if err.headers else []
             except urllib.error.URLError as err:
+                guard.forget_attempt(session_id, fingerprint)
                 self._send_json(
                     502,
                     {

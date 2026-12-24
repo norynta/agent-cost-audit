@@ -115,8 +115,8 @@ def _build_proxy_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--max-retries",
         type=int,
-        default=3,
-        help="Max identical prompt/tool retries allowed inside --loop-window-sec (0 disables; default: 3)",
+        default=10,
+        help="Max identical prompt/tool retries allowed inside --loop-window-sec (0 disables; default: 10)",
     )
     p.add_argument(
         "--loop-window-sec",
