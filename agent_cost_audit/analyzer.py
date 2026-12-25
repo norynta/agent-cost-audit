@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-__version__ = "0.8.1"
+__version__ = "0.8.2"
 
 ZERO_LIABILITY_DISCLAIMER = (
     "DISCLAIMER: Informational technical cost & reliability audit only. "
@@ -32,7 +32,7 @@ ZERO_LIABILITY_DISCLAIMER = (
 CTA_MCPGATE_URL = "https://mcpgate.norynta.com"
 CTA_AUDIT_OFFER = (
     "$999 48-hour deterministic trace audit "
-    "(3x fee guarantee: <$3,000/yr recoverable waste found = 100% refund)"
+    "(ranked waste, the evidence for each finding, and what to fix first)"
 )
 
 # Standard list prices ($ per 1M tokens), read from the OpenAI, Anthropic and Google price pages on 2026-12-24.
@@ -633,7 +633,7 @@ def _success_line(s: AuditSummary) -> str:
 
 def render_markdown(s: AuditSummary, label: str = "", include_cta: bool = True) -> str:
     waste_pct = (s.recoverable_waste_usd / s.total_spend_usd * 100.0) if s.total_spend_usd > 0 else 0.0
-    guarantee_status = "PASS (>= 3x fee)" if s.passes_3x_fee_bar else "BELOW 3x FEE (Refund Eligible)"
+    fee_status = "PASS (>= 3x fee)" if s.passes_3x_fee_bar else "BELOW 3x FEE"
     lines = [
         f"# Norynta AI — Agent Action-Inflation & Failure-Tax Audit{f' ({label})' if label else ''}",
         "",
@@ -644,7 +644,7 @@ def render_markdown(s: AuditSummary, label: str = "", include_cta: bool = True) 
         f"- **Verifiable Recoverable Waste (Window):** ${s.recoverable_waste_usd:,.2f} ({waste_pct:.1f}%)",
         f"- **Annualized Spend Run-Rate:** ${s.annualized_spend_usd:,.2f}/yr",
         f"- **Annualized Recoverable Waste:** **${s.annualized_recoverable_usd:,.2f}/yr**",
-        f"- **Norynta 3x Fee Guarantee Check (Fee: ${s.audit_fee_usd:,.0f}):** **{guarantee_status}**",
+        f"- **Recoverable Waste vs. Audit Fee (Fee: ${s.audit_fee_usd:,.0f}):** **{fee_status}**",
         "",
         "## Waste Breakdown (Sample Window)",
         "| Category | Recoverable Waste (USD) |",

@@ -1,4 +1,4 @@
-# Norynta AI — `agent-cost-audit` (`v0.8.1`)
+# Norynta AI — `agent-cost-audit` (`v0.8.2`)
 
 **What does each successful AI agent task cost you?** This tool divides your total agent spend by the tasks that succeeded, then shows which failed runs and repeated calls raise the number. The Python 3.9+ proxy limits spend and blocks runaway loops and unwanted tool calls. It is a safety net: in [our own benchmark](benchmark/README.md) it did not make a well-behaved agent cheaper. Use the CLI, GitHub Action or browser demo without sending traces to a model.
 
@@ -223,7 +223,7 @@ python3 -m unittest discover -s tests -p "test_*.py" -v
 ## Next Steps & Direct Checkout
 
 - **Norynta Runtime Team Cloud (`$499/mo`):** Org-wide budget circuit breakers, MCP tool firewall, and CI/CD policy locks. [Start via Stripe](https://buy.stripe.com/aFadR93Rf1GT9qW1S68Vi08) or [scope a pilot](https://norynta.github.io/agent-cost-audit/scope.html?from=repo&offer=pilot).
-- **48-Hour Deterministic Trace Audit (`$999` one-time):** Ranked waste breakdown with cryptographic proof and a **3x Fee Guarantee** (100% refund if we do not identify at least `$3,000/yr` in verifiable recoverable waste). [Order via Stripe](https://buy.stripe.com/00w28rdrP85h8mSaoC8Vi09) or [discuss scope](https://norynta.github.io/agent-cost-audit/scope.html?from=repo).
+- **48-Hour Deterministic Trace Audit (`$999` one-time):** Ranked waste breakdown with cryptographic proof, the evidence for each finding, and what to fix first. [Order via Stripe](https://buy.stripe.com/00w28rdrP85h8mSaoC8Vi09) or [discuss scope](https://norynta.github.io/agent-cost-audit/scope.html?from=repo).
 - **Agent Release Comparison (`$399` one-time):** Side-by-side cost, latency, and tool-call diff across two agent releases. [Order via Stripe](https://buy.stripe.com/00wbJ1drP99leLg2Wa8Vi0b).
 - **Pre-Audit MCP & Tool Guardrails:** Scan tool manifests in 10 seconds at [https://mcpgate.norynta.com](https://mcpgate.norynta.com).
 

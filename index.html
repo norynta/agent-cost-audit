@@ -377,7 +377,7 @@
   <div class="container">
     <header>
       <div>
-        <span class="brand-tag">Norynta Runtime v0.8.1 · Runs in your browser</span>
+        <span class="brand-tag">Norynta Runtime v0.8.2 · Runs in your browser</span>
         <h1>What does each successful AI task cost you?</h1>
         <p class="subtitle">
           Load a log to get your <strong>cost per successful task</strong> and see how much went to failed runs and repeated calls. To block tool calls you don't allow and stop new requests at a spend threshold, use the drop-in <strong>proxy</strong> (<code>agent-cost-audit proxy --max-cost-usd 25 --block-tools "delete_*,exec_*"</code>). The audit reads <strong>OTel / LangSmith JSONL</strong>,
@@ -528,7 +528,7 @@
       <div>
         <strong>Stop runaway AI agent spend before the invoice hits</strong>
         <div class="kpi-sub">
-          Order a deterministic $999 48-hour trace audit (3x savings guarantee) or deploy $499/mo Norynta Runtime spend controls.
+          Order a deterministic $999 48-hour trace audit or deploy $499/mo Norynta Runtime spend controls.
         </div>
       </div>
       <div class="cta-actions">
@@ -552,7 +552,7 @@
       var CTA_MCPGATE_URL = "https://mcpgate.norynta.com";
       var CTA_AUDIT_OFFER =
         "$999 48-hour deterministic trace audit " +
-        "(3x fee guarantee: <$3,000/yr recoverable waste found = 100% refund)";
+        "(ranked waste, the evidence for each finding, and what to fix first)";
 
       var MODEL_PRICING_PER_1M = {
         "gpt-5": [5.00, 30.00],
@@ -1247,7 +1247,7 @@
       function renderMarkdown(s, label) {
         var lbl = label ? " (" + label + ")" : "";
         var wastePct = s.total_spend_usd > 0 ? (s.recoverable_waste_usd / s.total_spend_usd) * 100.0 : 0.0;
-        var guaranteeStatus = s.passes_3x_fee_bar ? "PASS (>= 3x fee)" : "BELOW 3x FEE (Refund Eligible)";
+        var feeStatus = s.passes_3x_fee_bar ? "PASS (>= 3x fee)" : "BELOW 3x FEE";
         var lines = [
           "# Norynta AI — Agent Action-Inflation & Failure-Tax Audit" + lbl,
           "",
@@ -1258,7 +1258,7 @@
           "- **Verifiable Recoverable Waste (Window):** " + fmtMoney(s.recoverable_waste_usd, 2) + " (" + wastePct.toFixed(1) + "%)",
           "- **Annualized Spend Run-Rate:** " + fmtMoney(s.annualized_spend_usd, 2) + "/yr",
           "- **Annualized Recoverable Waste:** **" + fmtMoney(s.annualized_recoverable_usd, 2) + "/yr**",
-          "- **Norynta 3x Fee Guarantee Check (Fee: " + fmtMoney(s.audit_fee_usd, 0) + "):** **" + guaranteeStatus + "**",
+          "- **Recoverable Waste vs. Audit Fee (Fee: " + fmtMoney(s.audit_fee_usd, 0) + "):** **" + feeStatus + "**",
           "",
           "## Waste Breakdown (Sample Window)",
           "| Category | Recoverable Waste (USD) |",
@@ -1365,7 +1365,7 @@
             badge.textContent = "PASS (>= 3x fee)";
             badge.className = "badge badge-pass";
           } else {
-            badge.textContent = "BELOW 3x FEE (Refund Eligible)";
+            badge.textContent = "BELOW 3x FEE";
             badge.className = "badge badge-fail";
           }
 

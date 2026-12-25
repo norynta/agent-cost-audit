@@ -6,7 +6,7 @@
 - **Verifiable Recoverable Waste (Window):** $81.00 (71.7%)
 - **Annualized Spend Run-Rate:** $5,892.14/yr
 - **Annualized Recoverable Waste:** **$4,223.57/yr**
-- **Norynta 3x Fee Guarantee Check (Fee: $999):** **PASS (>= 3x fee)**
+- **Recoverable Waste vs. Audit Fee (Fee: $999):** **PASS (>= 3x fee)**
 
 ## Waste Breakdown (Sample Window)
 | Category | Recoverable Waste (USD) |
