@@ -18,7 +18,7 @@ inputs:
     required: false
     default: "7"
   audit-fee:
-    description: "Audit fee in USD for the 3x fee guarantee check"
+    description: "Audit fee in USD to compare the waste found with"
     required: false
     default: "999"
   label:

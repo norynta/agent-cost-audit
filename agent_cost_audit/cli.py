@@ -38,7 +38,7 @@ def _add_common_options(parser: argparse.ArgumentParser, *, default_label: str =
         "--audit-fee",
         type=float,
         default=999.0,
-        help="Audit fee in USD for 3x guarantee check (default: 999.0)",
+        help="Audit fee in USD to compare the waste found with (default: 999.0)",
     )
     parser.add_argument(
         "--label",
