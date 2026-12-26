@@ -94,7 +94,8 @@ button:hover,.cta:hover{outline:2px solid #fff}
 <script>
 const byId = id => document.getElementById(id)
 const params = new URLSearchParams(location.search)
-const source = new Map([['invoice','Invoice match'],['demo','Trace demo'],['repo','GitHub'],['atlas','AgentAtlas']]).get(params.get('from')) || 'Website'
+const source = new Map([['invoice','Invoice match'],['demo','Trace demo'],['repo','GitHub'],['atlas','AgentAtlas'],['support','Support example']]).get(params.get('from')) || 'Website'
+if (source === 'Support example') byId('workflow').selectedIndex = 1
 if (params.get('offer') === 'pilot') document.querySelector('[value=pilot]').checked = true
 if (source === 'Trace demo' || document.querySelector('[value=pilot]').checked) byId('need').selectedIndex = 1
 function render() {

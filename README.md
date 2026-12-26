@@ -15,6 +15,12 @@ One `trace_id` is one task. A task that ended in an error, timeout or escalation
 
 [Explore a seven-day sample audit](https://norynta.com/pilots/agent-cost-audit/?utm_source=github&utm_medium=referral&utm_campaign=agent-cost-audit&utm_content=readme-v1). See why the tool flags $34 from two repeated CRM lookups and what to check before cutting retries.
 
+## What did a resolved support ticket cost?
+
+[Check call costs against final case outcomes](https://norynta.github.io/agent-cost-audit/support.html) or open `support.html` offline. In the synthetic example, seven calls cost $0.84. Two of five cases stayed resolved without a human handoff. That comes to **$0.42 per resolution** after including calls on reopened, escalated and pending cases.
+
+Use one client's anonymized data from a single review period. Map each call, including retries, to `request_id,case_id,cost_usd`. Map the case outcome to `case_id,outcome` after your review window. The calculator rejects duplicate requests and duplicate case outcomes. It flags unmatched records and saves only aggregate totals if you choose to download them. For the vendor's billed outcomes, use the separate `resolution_csv` check below.
+
 ## Check a provider invoice against your ledger
 
 [Compare two CSV exports locally](https://norynta.github.io/agent-cost-audit/reconcile.html) or open `reconcile.html` offline. No installation, login or API key required.
