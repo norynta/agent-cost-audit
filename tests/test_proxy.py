@@ -249,6 +249,8 @@ class TestProxyIntegration(unittest.TestCase):
             self.assertIn("In-flight costs can exceed the threshold.", html)
             self.assertIn("/_norynta/stats", html)
             self.assertIn("https://mcpgate.norynta.com/", html)
+            self.assertIn("https://runtime.norynta.com/request/team?utm_source=local-dashboard", html)
+            self.assertNotIn("Runtime pilot", html)
 
 
 if __name__ == "__main__":

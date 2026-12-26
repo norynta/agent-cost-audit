@@ -31,8 +31,8 @@ ZERO_LIABILITY_DISCLAIMER = (
 
 CTA_MCPGATE_URL = "https://mcpgate.norynta.com"
 CTA_AUDIT_OFFER = (
-    "$999 48-hour deterministic trace audit "
-    "(ranked waste, the evidence for each finding, and what to fix first)"
+    "$999 once for a review of one workflow. Receive ranked costs, supporting evidence and "
+    "recommended changes within 48 hours of providing a usable anonymized sample."
 )
 
 # Standard list prices ($ per 1M tokens), read from the OpenAI, Anthropic and Google price pages on 2026-12-24.
@@ -627,13 +627,12 @@ def _success_line(s: AuditSummary) -> str:
         return "n/a (no successful tasks in this window)"
     line = f"${s.cost_per_successful_task_usd:,.2f} ({s.successful_tasks:,} of {s.total_sessions:,} tasks)"
     if s.tasks_without_outcome:
-        line += f". {s.tasks_without_outcome:,} had no recorded outcome and count as successful because no failure was logged"
+        line = f"Estimate of {line}. {s.tasks_without_outcome:,} had no recorded outcome and count as successful because no failure was logged"
     return line
 
 
 def render_markdown(s: AuditSummary, label: str = "", include_cta: bool = True) -> str:
     waste_pct = (s.recoverable_waste_usd / s.total_spend_usd * 100.0) if s.total_spend_usd > 0 else 0.0
-    fee_status = "PASS (>= 3x fee)" if s.passes_3x_fee_bar else "BELOW 3x FEE"
     lines = [
         f"# Norynta AI — Agent Action-Inflation & Failure-Tax Audit{f' ({label})' if label else ''}",
         "",
@@ -641,13 +640,14 @@ def render_markdown(s: AuditSummary, label: str = "", include_cta: bool = True) 
         f"- **Sample Window:** {s.window_days} days ({s.total_records:,} records across {s.total_sessions:,} traces/sessions)",
         f"- **Observed Window Spend:** ${s.total_spend_usd:,.2f}",
         f"- **Cost per Successful Task:** {_success_line(s)}",
-        f"- **Verifiable Recoverable Waste (Window):** ${s.recoverable_waste_usd:,.2f} ({waste_pct:.1f}%)",
+        f"- **Flagged Cost in Sample:** ${s.recoverable_waste_usd:,.2f} ({waste_pct:.1f}%)",
         f"- **Annualized Spend Run-Rate:** ${s.annualized_spend_usd:,.2f}/yr",
-        f"- **Annualized Recoverable Waste:** **${s.annualized_recoverable_usd:,.2f}/yr**",
-        f"- **Recoverable Waste vs. Audit Fee (Fee: ${s.audit_fee_usd:,.0f}):** **{fee_status}**",
+        f"- **Projected Flagged Cost if the Sample Repeats:** **${s.annualized_recoverable_usd:,.2f}/yr**",
+        f"- **Break-even:** A ${s.audit_fee_usd:,.2f} fee requires ${s.audit_fee_usd/12:,.2f}/month in savings over one year, before implementation costs.",
+        "- **Check the estimate:** Some flagged calls may be necessary. Confirm any savings against your bills.",
         "",
         "## Waste Breakdown (Sample Window)",
-        "| Category | Recoverable Waste (USD) |",
+        "| Category | Flagged Cost (USD) |",
         "|---|---:|",
     ]
     for k, v in s.breakdown.items():
@@ -676,7 +676,7 @@ def render_markdown(s: AuditSummary, label: str = "", include_cta: bool = True) 
                 "",
                 "## Next Steps",
                 f"- **Guardrails & MCP Pre-Audit:** Scan tool manifests at {CTA_MCPGATE_URL} ($49 Pro Pass / $149/mo Team Guard).",
-                f"- **Full 48-Hour Deterministic Audit:** {CTA_AUDIT_OFFER} — reply or visit {CTA_MCPGATE_URL}.",
+                f"- **Trace audit** · {CTA_AUDIT_OFFER} https://runtime.norynta.com/request/audit?utm_source=cli-report",
             ]
         )
 

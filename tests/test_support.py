@@ -19,7 +19,8 @@ class SupportExample(unittest.TestCase):
             r"<script[^>]*src=|fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|"
             r"indexedDB|document\.cookie|innerHTML|<form|buy\.stripe\.com",
         )
-        self.assertIn("scope.html?from=support&amp;offer=pilot", PAGE)
+        self.assertIn("runtime.norynta.com/request/team?utm_source=support-example", PAGE)
+        self.assertIn("scope.html?from=support", PAGE)
         self.assertIn("runtime.norynta.com/docs?utm_source=support-example", PAGE)
         for file in ("index.html", "README.md"):
             self.assertIn("support.html", (ROOT / file).read_text(encoding="utf-8"))
