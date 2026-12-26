@@ -20,7 +20,8 @@ h2{font-size:22px;letter-spacing:-.03em;margin:0}
 p{margin:8px 0;color:#46625b;max-width:760px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:20px 0}
 .card,section,aside{border:1px solid #ced9d2;border-radius:14px;background:white;padding:22px;min-width:0}
-.card{display:grid;grid-template-columns:auto 1fr;gap:12px;cursor:pointer}
+.card{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;cursor:pointer}
+.card:focus-within,a:focus-visible,button:focus-visible{outline:3px solid #298b73;outline-offset:3px}
 .card:has(:checked){border-color:#105845;box-shadow:inset 0 0 0 1px #105845;background:#eff8ef}
 input{accent-color:#105845;width:18px;height:18px;margin:5px 0}
 .card strong{display:block;font-size:19px}
@@ -28,7 +29,13 @@ input{accent-color:#105845;width:18px;height:18px;margin:5px 0}
 small,.card span span{color:#46625b;font-size:14px}
 section label{display:block;margin:14px 0 0;font-size:14px;font-weight:600}
 select,button,.cta{font:inherit;padding:11px 14px;border:1px solid #b9c9c0;border-radius:8px;background:white;color:#124c40;cursor:pointer}
-select{display:block;font-size:16px;margin-top:4px;width:100%;font-weight:400;text-overflow:ellipsis}
+select{display:block;font-size:16px;margin-top:4px;width:100%;min-width:0;font-weight:400;text-overflow:ellipsis}
+[hidden]{display:none}
+#shortcuts{padding:0 0 8px;gap:6px 20px;font-size:15px}
+#shortcuts a{padding:10px 0}
+.payment{border-top:1px solid #c8d2c8;padding-top:18px}
+.payment a{display:inline-block;padding:12px 0;font-weight:600}
+#draft{font-weight:650}
 aside{background:#123c34;color:#fcfff8}
 aside p,aside small{color:#c5dcd2}
 aside strong{color:#c6f596}
@@ -45,16 +52,19 @@ button:hover,.cta:hover{outline:2px solid #fff}
 <main>
 <nav><strong>Norynta Runtime</strong><a href="./">Free trace analysis</a><a href="reconcile.html">Invoice matching</a></nav>
 <h1>What does each successful AI task cost you?</h1>
-<p>We measure total agent spend divided by the tasks that succeeded, then show what to fix. Investigate one bill or plan ongoing controls for an agent workflow. Compare the fees, then review a short email draft. No payment or subscription starts here.</p>
+<p>Choose an audit or a pilot for one business workflow. We’ll confirm scope before payment. <a href="https://runtime.norynta.com/demo?utm_source=github-scope">Try a free example first</a>.</p>
 <div class="grid" role="radiogroup" aria-label="Choose a service">
 <label class="card"><input type="radio" name="offer" value="audit" checked><span><strong>48-hour trace audit</strong><b>$999 <small>one time</small></b>
-<span>Get your cost per successful task, then find the retries and failed runs that raise it. Ask for a ranked breakdown of costs, supporting evidence and fixes to test.</span></span></label>
-<label class="card"><input type="radio" name="offer" value="pilot"><span><strong>Runtime design partner</strong><b>$499 <small>per month · proposed</small></b>
-<span>Plan a pilot for one recurring workflow. Track cost per successful task. Agree on a budget, tool permissions and a way to measure blocked or missed calls.</span></span></label>
+<span>Investigate one bill. Get cost per success, the failures and retries that drove up costs, and fixes to test first.</span></span></label>
+<label class="card"><input type="radio" name="offer" value="pilot"><span><strong>Runtime pilot</strong><b>$499 <small>renews monthly</small></b>
+<span>Track one recurring workflow. Agree on a budget, tool permissions and a way to measure successful tasks.</span></span></label>
 </div>
+<nav id="shortcuts" aria-label="Next steps" hidden><a href="#inquiry">Review the email</a><a href="#payment">Already agreed on scope?</a></nav>
 <div class="grid">
 <section>
 <h2>Describe one workflow</h2>
+<label>Which outcome matters?
+<select id="workflow"><option>Still deciding</option><option>Support case resolved</option><option>Document processed correctly</option><option>Code change accepted</option><option>Booking confirmed</option><option>Other business outcome</option></select></label>
 <label>What do you want to resolve?
 <select id="need"><option>Unexpected costs on a bill</option><option>Cost per successful task</option><option>Repeated tool calls or failed runs</option><option>Budget overruns</option><option>Tool permissions</option><option>Ongoing controls after an audit</option></select></label>
 <label>Provider or billing system
@@ -64,32 +74,35 @@ button:hover,.cta:hover{outline:2px solid #fff}
 <label>When do you need a decision?
 <select id="when"><option>Exploring options</option><option>Within a week</option><option>Within 30 days</option><option>Next quarter</option></select></label>
 </section>
-<aside>
+<aside id="inquiry">
 <h2>Review your inquiry</h2>
 <p id="economics"></p>
 <pre id="preview" aria-live="polite"></pre>
-<div class="actions"><a class="cta" id="pay" href="https://buy.stripe.com/00w28rdrP85h8mSaoC8Vi09" target="_blank" rel="noopener noreferrer">Pay now via Stripe ($999)</a><a class="cta" id="draft" style="background:none;color:#fff;border-color:#b9c9c0">Open email draft</a><button type="button" id="copy">Copy text</button></div>
+<div class="actions"><a class="cta" id="draft" href="mailto:zach@norynta.com?subject=Confirm%20scope">Open email draft</a><button type="button" hidden id="copy">Copy text</button></div>
 <small id="status" role="status"></small>
-<small>Direct checkout uses Stripe-hosted billing for Norynta, Inc. Or email zach@norynta.com to confirm scope first. Leave out credentials, customer information, raw traces and invoices.</small>
+<small>Only your email app sends the message. Keep out customer information, raw traces, invoices and keys. You can also write to zach@norynta.com.</small>
 </aside>
 </div>
-<h2>What happens next?</h2>
-<p>Start checkout directly via Stripe or email us to confirm availability, scope, data handling and timing first. The audit and Runtime plan are separate decisions. After an audit, use the results to decide whether ongoing runtime controls pay for themselves.</p>
-<footer><span>Prefer to try it yourself?</span><a href="https://github.com/norynta/agent-cost-audit/blob/main/sample_data/SYNTHETIC_REPORT.md">View a synthetic report</a><a href="https://github.com/norynta/agent-cost-audit">Try or star the project on GitHub</a></footer>
-<noscript>Enable JavaScript to preview a draft, or checkout directly via Stripe: https://buy.stripe.com/00w28rdrP85h8mSaoC8Vi09 ($999 audit) or https://buy.stripe.com/aFadR93Rf1GT9qW1S68Vi08 ($499/mo Runtime).</noscript>
+<div id="payment" class="payment" hidden>
+<h2>Already agreed on scope with Norynta?</h2>
+<p id="terms"></p>
+<a id="pay" aria-describedby="terms" target="_blank" rel="noopener noreferrer"></a>
+</div>
+<noscript>For a business purchase, email zach@norynta.com to confirm audit scope and timing or pilot scope and cancellation terms. Ask for the payment link after agreement.</noscript>
+<footer><span>Try it first</span><a href="https://github.com/norynta/agent-cost-audit/blob/main/sample_data/SYNTHETIC_REPORT.md">View a sample audit</a><a href="https://github.com/norynta/agent-cost-audit">Open-source proxy</a></footer>
 </main>
 <script>
 const byId = id => document.getElementById(id)
 const params = new URLSearchParams(location.search)
-const source = new Map([['invoice','Invoice match'],['demo','Trace demo'],['repo','GitHub']]).get(params.get('from')) || 'Website'
+const source = new Map([['invoice','Invoice match'],['demo','Trace demo'],['repo','GitHub'],['atlas','AgentAtlas']]).get(params.get('from')) || 'Website'
 if (params.get('offer') === 'pilot') document.querySelector('[value=pilot]').checked = true
-if (source === 'Trace demo') byId('need').selectedIndex = 1
+if (source === 'Trace demo' || document.querySelector('[value=pilot]').checked) byId('need').selectedIndex = 1
 function render() {
   const pilot = document.querySelector('[value=pilot]').checked
   const subject = (pilot ? 'Runtime pilot inquiry' : 'Trace audit inquiry') + ' - ' + source
   const body = [
-    pilot ? 'Please confirm pilot availability and scope at $499/month.' : 'Please confirm scope and timing for a $999 48-hour audit.',
-    '', 'Goal: ' + byId('need').value, 'System: ' + byId('system').value,
+    pilot ? 'Please confirm scope and cancellation terms for a Runtime pilot at $499 per month.' : 'Please confirm scope and timing for a $999 48-hour audit.',
+    '', 'Outcome: ' + byId('workflow').value, 'Goal: ' + byId('need').value, 'System: ' + byId('system').value,
     'Monthly spend: ' + byId('spend').value, 'Decision: ' + byId('when').value
   ].join('\r\n')
   byId('economics').textContent = pilot
@@ -97,7 +110,13 @@ function render() {
     : 'To cover the fee in a year, you would need $83.25 in monthly savings before implementation costs.'
   byId('preview').textContent = 'To: zach@norynta.com\nSubject: ' + subject + '\n\n' + body
   byId('pay').href = pilot ? 'https://buy.stripe.com/aFadR93Rf1GT9qW1S68Vi08' : 'https://buy.stripe.com/00w28rdrP85h8mSaoC8Vi09'
-  byId('pay').textContent = pilot ? 'Start Runtime Cloud via Stripe ($499/mo)' : 'Order Trace Audit via Stripe ($999)'
+  byId('terms').textContent = pilot
+    ? 'For business customers who have confirmed pilot scope and cancellation terms with Norynta. The pilot renews at $499 per month. We set up your workspace by hand.'
+    : 'For business customers who have confirmed audit scope and timing with Norynta. The $999 fee covers one audit.'
+  byId('pay').textContent = pilot ? 'Pay for the agreed pilot on Stripe ($499/month) ↗' : 'Pay for the agreed audit on Stripe ($999 once) ↗'
+  byId('payment').hidden = false
+  byId('shortcuts').hidden = false
+  byId('copy').hidden = false
   byId('draft').href = 'mailto:zach@norynta.com?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body)
   byId('status').textContent = ''
 }

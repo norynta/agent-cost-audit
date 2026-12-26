@@ -42,3 +42,24 @@ class BuyerTools(unittest.TestCase):
         self.assertIn("https://buy.stripe.com/aFadR93Rf1GT9qW1S68Vi08", html)
         for forbidden in ["<textarea", "<form", "fetch(", "localStorage"]:
             self.assertNotIn(forbidden, html)
+
+    def test_scoped_business_checkout(self):
+        page = (ROOT / "scope.html").read_text()
+        self.assertLess(page.index('id="draft"'), page.index('id="pay"'))
+        self.assertIn('aria-describedby="terms"', page)
+        self.assertIn("confirmed pilot scope and cancellation terms", page)
+        self.assertIn("renews at $499 per month", page)
+        self.assertIn("confirmed audit scope and timing", page)
+        self.assertIn("$999 fee covers one audit", page)
+        # If the script cannot select the product, do not default to the wrong link.
+        self.assertNotIn("buy.stripe.com", page.split("<script>")[0])
+        self.assertIn('<div id="payment" class="payment" hidden>', page)
+        self.assertIn('scope.html?from=repo&offer=pilot', (ROOT / "README.md").read_text())
+
+    def test_first_outcome_instructions(self):
+        text = (ROOT / "README.md").read_text()
+        self.assertNotIn("NORYNTA_KEY=nrt_", text)
+        self.assertIn("X-Norynta-Trace-Id: job-1042", text)
+        self.assertIn('agent-cost-audit outcome job-1042 "$result"', text)
+        self.assertIn("https://runtime.norynta.com/docs?utm_source=github-readme", text)
+        self.assertIn("https://runtime.norynta.com/demo?utm_source=github-readme", text)
