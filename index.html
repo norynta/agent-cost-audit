@@ -351,6 +351,43 @@
       background: var(--surface-2);
       border: 1px solid var(--border);
     }
+    .subtitle a { color: var(--accent); }
+    .results-grid .panel, .sample-buttons, #file-input { min-width: 0; }
+    code, th, td, .kpi-value, .error-banner { overflow-wrap: anywhere; }
+    @media (max-width: 575px) {
+      .container { padding: 18px 14px 36px; }
+      .cta-box { min-width: 0; width: 100%; max-width: none; }
+      .panel { padding: 14px; }
+      .btn { min-height: 44px; }
+      .sample-buttons .btn, .cta-actions .btn { width: 100%; justify-content: center; }
+      .sample-buttons, .cta-actions { width: 100%; }
+      .drop-zone input { max-width: 100%; }
+      th, td { padding: 9px 5px; }
+      .trace-table, .trace-table tbody { display: block; }
+      .trace-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      .trace-table tbody tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        padding: 8px 0;
+        border-top: 1px solid var(--border);
+      }
+      .trace-table td { border: 0; padding: 4px 0; }
+      .trace-table td:first-child, .trace-table td:last-child { grid-column: 1 / -1; }
+      .trace-table td:nth-child(2) { text-align: left; }
+      .trace-table td:nth-child(2)::before { content: "Spend"; }
+      .trace-table td:nth-child(3)::before { content: "Flagged"; }
+      .trace-table td.num::before {
+        display: block;
+        font: 12px var(--sans);
+        color: var(--muted);
+      }
+    }
   </style>
 </head>
 <body>
@@ -471,14 +508,14 @@
     <section class="results-grid">
       <div class="panel">
         <div class="section-header">
-          <h3>Waste Breakdown</h3>
+          <h3>Flagged costs</h3>
           <code id="meta-format">otel_langsmith_jsonl</code>
         </div>
         <table>
           <thead>
             <tr>
               <th>Category</th>
-              <th class="num">Recoverable (USD)</th>
+              <th class="num">Flagged (USD)</th>
             </tr>
           </thead>
           <tbody id="breakdown-body"></tbody>
@@ -487,15 +524,15 @@
 
       <div class="panel">
         <div class="section-header">
-          <h3>Top Offending Traces / Sessions</h3>
+          <h3>Flagged traces and sessions</h3>
           <span class="kpi-sub" id="exec-time">Computed in &lt; 1 ms</span>
         </div>
-        <table>
+        <table class="trace-table">
           <thead>
             <tr>
               <th>ID</th>
               <th class="num">Spend</th>
-              <th class="num">Waste</th>
+              <th class="num">Flagged</th>
               <th>Reasons</th>
             </tr>
           </thead>
@@ -1374,7 +1411,7 @@
             var tr = document.createElement("tr");
             var tdK = document.createElement("td");
             var codeEl = document.createElement("code");
-            codeEl.textContent = k;
+            codeEl.textContent = k.replace(/_usd$/, "").replace(/_/g, " ");
             tdK.appendChild(codeEl);
             var tdV = document.createElement("td");
             tdV.className = "num";
