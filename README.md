@@ -7,7 +7,7 @@ Observed Window Spend: $113.00
 Cost per Successful Task: $37.67 (3 of 4 tasks)
 ```
 
-That is the bundled synthetic demo (`agent-cost-audit demo`).
+That is the bundled synthetic demo (`agent-cost-audit demo`). [Try different numbers locally in your browser](https://runtime.norynta.com/demo?utm_source=github-readme) or [record your first outcome](https://runtime.norynta.com/docs?utm_source=github-readme) without calling a model.
 
 ### How a task is counted
 
@@ -87,13 +87,31 @@ Versions before v0.7.0 missed real SDK traffic. All four faults are fixed and te
 
 ## One limit for all your proxies (beta)
 
-The limits above belong to one running proxy. To share one limit across processes and servers, create a free workspace at [runtime.norynta.com](https://runtime.norynta.com/?utm_source=github-readme), set your limits there and start each proxy with its key:
+The limits above belong to one running proxy. To share a limit across processes and servers, [create a free workspace](https://runtime.norynta.com/?utm_source=github-readme) and set your limits. Supply its key locally in each terminal. Keep it out of your code, shell history and request headers to the model provider.
+
+**Terminal 1** — start the proxy and leave it running. In Bash, enter the workspace key at the hidden prompt.
 
 ```bash
-export NORYNTA_KEY=nrt_...
+read -r -s -p "Runtime workspace key: " NORYNTA_KEY
+echo
+export NORYNTA_KEY
 agent-cost-audit proxy --upstream https://api.anthropic.com --shared-budget stop
-agent-cost-audit outcome invoice-1042 success   # the id you sent as X-Norynta-Trace-Id
 ```
+
+**Your agent** — point your Anthropic client at `http://127.0.0.1:8787`. Send an opaque, unique task ID such as `X-Norynta-Trace-Id: job-1042` on each call for that job. Keep the same ID across retries. Your provider's normal charges apply.
+
+**Terminal 2** — once a call for this ID has passed through the proxy, report the actual business result. Replace `job-1042` with that ID and choose `success` or `failed`. Leave unknown results unreported.
+
+```bash
+read -r -s -p "Runtime workspace key: " NORYNTA_KEY
+echo
+export NORYNTA_KEY
+read -r -p "Result (success or failed): " result
+agent-cost-audit outcome job-1042 "$result"
+unset NORYNTA_KEY
+```
+
+Check the outcome and cost in your workspace. A successful HTTP response alone doesn't tell you whether the job succeeded.
 
 - **Before each call** the proxy reserves a cautious estimate: the prompt, plus the `max_tokens` you set or 4,096. If that would pass a limit, the call gets HTTP `429` with `norynta_shared_budget` and never reaches the model. The real cost replaces the estimate afterwards.
 - **It is an estimate.** Hidden reasoning, files or long answers without `max_tokens` can cost more than was reserved.
@@ -220,10 +238,12 @@ python3 -m unittest -v test_analyze_traces.py
 python3 -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-## Next Steps & Direct Checkout
+## Business services
 
-- **Norynta Runtime Team Cloud (`$499/mo`):** Org-wide budget circuit breakers, MCP tool firewall, and CI/CD policy locks. [Start via Stripe](https://buy.stripe.com/aFadR93Rf1GT9qW1S68Vi08) or [scope a pilot](https://norynta.github.io/agent-cost-audit/scope.html?from=repo&offer=pilot).
-- **48-Hour Deterministic Trace Audit (`$999` one-time):** Ranked waste breakdown with cryptographic proof, the evidence for each finding, and what to fix first. [Order via Stripe](https://buy.stripe.com/00w28rdrP85h8mSaoC8Vi09) or [discuss scope](https://norynta.github.io/agent-cost-audit/scope.html?from=repo).
+Confirm the scope with Norynta before paying. Both services are set up by hand for business customers.
+
+- **[Runtime pilot ($499 per month)](https://norynta.github.io/agent-cost-audit/scope.html?from=repo&offer=pilot)**. Choose one recurring workflow, a success measure and a shared spending limit. Agree on the scope and cancellation terms. The pilot renews monthly.
+- **[48-hour trace audit ($999 once)](https://norynta.github.io/agent-cost-audit/scope.html?from=repo)**. Confirm scope and timing for a cost breakdown, evidence for each finding and a ranked list of fixes to test.
 - **Agent Release Comparison (`$399` one-time):** Side-by-side cost, latency, and tool-call diff across two agent releases. [Order via Stripe](https://buy.stripe.com/00wbJ1drP99leLg2Wa8Vi0b).
 - **Pre-Audit MCP & Tool Guardrails:** Scan tool manifests in 10 seconds at [https://mcpgate.norynta.com](https://mcpgate.norynta.com).
 
