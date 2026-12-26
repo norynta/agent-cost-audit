@@ -35,7 +35,7 @@ req_002,0.018
 
 The report separates price differences from duplicate IDs and missing records on either side. Only one-to-one matches count toward the net difference. Repeated IDs may reflect split charges. Check taxes, cached tokens, discounts and billing windows before disputing an invoice. This tool cannot reconcile aggregated invoices without request IDs.
 
-[Scope a $999, 48-hour audit](https://norynta.github.io/agent-cost-audit/scope.html?from=repo) for a single bill or [explore a Runtime pilot](https://norynta.github.io/agent-cost-audit/scope.html?from=repo&offer=pilot) for recurring controls at a proposed $499/month. Check availability and scope before purchase. Each requires a separate decision. Keep logs and keys private.
+For a business workflow, [compare Team and a trace audit](https://norynta.github.io/agent-cost-audit/scope.html?from=repo) or [get Runtime Team for $499/month](https://runtime.norynta.com/request/team?utm_source=github-readme). Keep logs and keys private.
 
 ## In-Line Runtime Circuit Breaker & Tool Firewall (`v0.4.0`)
 
@@ -246,11 +246,11 @@ python3 -m unittest discover -s tests -p "test_*.py" -v
 
 ## Business services
 
-Confirm the scope with Norynta before paying. Both services are set up by hand for business customers.
+Businesses outside the EU and UK can order directly. Create or open a Runtime workspace and save its key. Stripe shows applicable tax before payment. For one-time services, a specialist arranges a secure handoff after payment. Never send credentials or raw customer records.
 
-- **[Runtime pilot ($499 per month)](https://norynta.github.io/agent-cost-audit/scope.html?from=repo&offer=pilot)**. Choose one recurring workflow, a success measure and a shared spending limit. Agree on the scope and cancellation terms. The pilot renews monthly.
-- **[48-hour trace audit ($999 once)](https://norynta.github.io/agent-cost-audit/scope.html?from=repo)**. Confirm scope and timing for a cost breakdown, evidence for each finding and a ranked list of fixes to test.
-- **Agent Release Comparison (`$399` one-time):** Side-by-side cost, latency, and tool-call diff across two agent releases. [Order via Stripe](https://buy.stripe.com/00wbJ1drP99leLg2Wa8Vi0b).
-- **Pre-Audit MCP & Tool Guardrails:** Scan tool manifests in 10 seconds at [https://mcpgate.norynta.com](https://mcpgate.norynta.com).
+- **[Runtime Cloud Team ($499 per month)](https://runtime.norynta.com/request/team?utm_source=github-readme)**. Track cost per successful task across up to 1,000,000 calls per calendar month in one workspace. Renews monthly. Cancel in the billing portal to stop at the end of the paid period. Your model provider bills separately.
+- **[48-hour trace audit ($999 once)](https://runtime.norynta.com/request/audit?utm_source=github-readme)**. Receive a ranked cost breakdown and recommendations within 48 hours after providing one usable, anonymized sample.
+- **[Agent release review ($399 once)](https://runtime.norynta.com/request/review?utm_source=github-readme)**. Compare the cost and actions of two releases on the same cases. Includes a reusable local checker.
+- **[MCPGate](https://mcpgate.norynta.com)**. Check public tool manifests for risky permissions before installation.
 
 > DISCLAIMER: Informational technical cost & reliability audit only. Not formal SOC 2, ISO 42001, AIUC-1 certification, legal, or accounting advice. All savings estimates are derived strictly from the submitted sample window and should be verified against your billing ledger before vendor dispute or config changes.

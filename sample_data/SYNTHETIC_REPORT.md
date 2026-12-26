@@ -3,13 +3,15 @@
 - **Source Format:** `otel_langsmith_jsonl`
 - **Sample Window:** 7 days (7 records across 4 traces/sessions)
 - **Observed Window Spend:** $113.00
-- **Verifiable Recoverable Waste (Window):** $81.00 (71.7%)
+- **Cost per Successful Task:** Estimate of $37.67 (3 of 4 tasks). 3 had no recorded outcome and count as successful because no failure was logged
+- **Flagged Cost in Sample:** $81.00 (71.7%)
 - **Annualized Spend Run-Rate:** $5,892.14/yr
-- **Annualized Recoverable Waste:** **$4,223.57/yr**
-- **Recoverable Waste vs. Audit Fee (Fee: $999):** **PASS (>= 3x fee)**
+- **Projected Flagged Cost if the Sample Repeats:** **$4,223.57/yr**
+- **Break-even:** A $999.00 fee requires $83.25/month in savings over one year, before implementation costs.
+- **Check the estimate:** Some flagged calls may be necessary. Confirm any savings against your bills.
 
 ## Waste Breakdown (Sample Window)
-| Category | Recoverable Waste (USD) |
+| Category | Flagged Cost (USD) |
 |---|---:|
 | `retry_loop_waste_usd` | $34.00 |
 | `failed_trace_tax_usd` | $35.00 |

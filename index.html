@@ -269,26 +269,6 @@
       margin-top: 3px;
     }
 
-    .badge {
-      display: inline-block;
-      padding: 3px 10px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 700;
-    }
-
-    .badge-pass {
-      background: var(--good-bg);
-      color: #86efac;
-      border: 1px solid rgba(34, 197, 94, 0.4);
-    }
-
-    .badge-fail {
-      background: var(--warn-bg);
-      color: #fde68a;
-      border: 1px solid rgba(245, 158, 11, 0.4);
-    }
-
     .results-grid {
       display: grid;
       grid-template-columns: 1fr;
@@ -394,7 +374,7 @@
         <div class="cta-actions">
           <a class="btn btn-primary" href="./reconcile.html">Compare invoices locally</a>
           <a class="btn" href="https://github.com/norynta/agent-cost-audit#install-from-pypi" target="_blank" rel="noopener noreferrer">Install from PyPI</a>
-          <a class="btn" href="./scope.html?from=demo&amp;offer=pilot">Explore the Runtime pilot</a>
+          <a class="btn" href="./scope.html?from=demo">Compare business plans</a>
           <a class="btn" href="https://norynta.com/pilots/agent-cost-audit/?utm_source=github&amp;utm_medium=referral&amp;utm_campaign=agent-cost-audit&amp;utm_content=demo-v1">See a sample $999 audit scope</a>
         </div>
       </div>
@@ -430,7 +410,7 @@
           <input type="number" id="window-days" min="1" step="1" value="7">
         </div>
         <div>
-          <label for="audit-fee">Audit Fee (USD)</label>
+          <label for="audit-fee">Fee to compare (USD)</label>
           <input type="number" id="audit-fee" min="0" step="1" value="999">
         </div>
         <div>
@@ -451,7 +431,7 @@
 
     <section class="kpi-grid" aria-label="Audit Key Metrics">
       <div class="kpi-card">
-        <div class="kpi-label">Cost per Successful Task</div>
+        <div class="kpi-label" id="kpi-success-label">Cost per Successful Task</div>
         <div class="kpi-value" id="kpi-success">n/a</div>
         <div class="kpi-sub" id="kpi-success-sub">Run an audit to see it</div>
       </div>
@@ -461,7 +441,7 @@
         <div class="kpi-sub" id="kpi-records">0 records · 0 sessions</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">Recoverable Waste</div>
+        <div class="kpi-label">Flagged cost in sample</div>
         <div class="kpi-value" id="kpi-waste">$0.00</div>
         <div class="kpi-sub" id="kpi-waste-pct">0.0% of window spend</div>
       </div>
@@ -481,9 +461,10 @@
         <div class="kpi-sub">Frontier model on trivial spans</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">Annualized Savings</div>
+        <div class="kpi-label">Projected flagged cost</div>
         <div class="kpi-value" id="kpi-annual">$0.00/yr</div>
-        <div class="kpi-sub"><span id="kpi-badge" class="badge badge-fail">BELOW 3x FEE</span></div>
+        <div class="kpi-sub">If this sample repeats for a year. Some flagged calls may be necessary.</div>
+        <div class="kpi-sub" id="kpi-break-even"></div>
       </div>
     </section>
 
@@ -529,12 +510,12 @@
       <div>
         <strong>Find out which failed tasks cost the most</strong>
         <div class="kpi-sub">
-          Review one bill or agree on a shared limit for a recurring workflow. Business customers confirm scope before payment.
+          Order a one-time review or track recurring costs with Team. Online checkout is available to businesses outside the EU and UK.
         </div>
       </div>
       <div class="cta-actions">
-        <a class="btn btn-primary" href="./scope.html?from=demo">Scope a $999 audit</a>
-        <a class="btn" href="./scope.html?from=demo&amp;offer=pilot">Plan a $499/month pilot</a>
+        <a class="btn btn-primary" href="https://runtime.norynta.com/request/audit?utm_source=github-demo">Order a $999 audit</a>
+        <a class="btn" href="https://runtime.norynta.com/request/team?utm_source=github-demo">Get Team for $499/month</a>
         <a class="btn" href="https://github.com/norynta/agent-cost-audit#github-action-usage">Try the GitHub Action</a>
       </div>
     </section>
@@ -552,8 +533,8 @@
 
       var CTA_MCPGATE_URL = "https://mcpgate.norynta.com";
       var CTA_AUDIT_OFFER =
-        "$999 48-hour deterministic trace audit " +
-        "(ranked waste, the evidence for each finding, and what to fix first)";
+        "$999 once for a review of one workflow. Receive ranked costs, supporting evidence and " +
+        "recommended changes within 48 hours of providing a usable anonymized sample.";
 
       var MODEL_PRICING_PER_1M = {
         "gpt-5": [5.00, 30.00],
@@ -1241,14 +1222,13 @@
       function successLine(s) {
         if (s.cost_per_successful_task_usd === null) return "n/a (no successful tasks in this window)";
         var line = fmtMoney(s.cost_per_successful_task_usd, 2) + " (" + s.successful_tasks.toLocaleString("en-US") + " of " + s.total_sessions.toLocaleString("en-US") + " tasks)";
-        if (s.tasks_without_outcome) line += ". " + s.tasks_without_outcome.toLocaleString("en-US") + " had no recorded outcome and count as successful because no failure was logged";
+        if (s.tasks_without_outcome) line = "Estimate of " + line + ". " + s.tasks_without_outcome.toLocaleString("en-US") + " had no recorded outcome and count as successful because no failure was logged";
         return line;
       }
 
       function renderMarkdown(s, label) {
         var lbl = label ? " (" + label + ")" : "";
         var wastePct = s.total_spend_usd > 0 ? (s.recoverable_waste_usd / s.total_spend_usd) * 100.0 : 0.0;
-        var feeStatus = s.passes_3x_fee_bar ? "PASS (>= 3x fee)" : "BELOW 3x FEE";
         var lines = [
           "# Norynta AI — Agent Action-Inflation & Failure-Tax Audit" + lbl,
           "",
@@ -1256,13 +1236,14 @@
           "- **Sample Window:** " + s.window_days + " days (" + s.total_records.toLocaleString("en-US") + " records across " + s.total_sessions.toLocaleString("en-US") + " traces/sessions)",
           "- **Observed Window Spend:** " + fmtMoney(s.total_spend_usd, 2),
           "- **Cost per Successful Task:** " + successLine(s),
-          "- **Verifiable Recoverable Waste (Window):** " + fmtMoney(s.recoverable_waste_usd, 2) + " (" + wastePct.toFixed(1) + "%)",
+          "- **Flagged Cost in Sample:** " + fmtMoney(s.recoverable_waste_usd, 2) + " (" + wastePct.toFixed(1) + "%)",
           "- **Annualized Spend Run-Rate:** " + fmtMoney(s.annualized_spend_usd, 2) + "/yr",
-          "- **Annualized Recoverable Waste:** **" + fmtMoney(s.annualized_recoverable_usd, 2) + "/yr**",
-          "- **Recoverable Waste vs. Audit Fee (Fee: " + fmtMoney(s.audit_fee_usd, 0) + "):** **" + feeStatus + "**",
+          "- **Projected Flagged Cost if the Sample Repeats:** **" + fmtMoney(s.annualized_recoverable_usd, 2) + "/yr**",
+          "- **Break-even:** A " + fmtMoney(s.audit_fee_usd, 2) + " fee requires " + fmtMoney(s.audit_fee_usd/12, 2) + "/month in savings over one year, before implementation costs.",
+          "- **Check the estimate:** Some flagged calls may be necessary. Confirm any savings against your bills.",
           "",
           "## Waste Breakdown (Sample Window)",
-          "| Category | Recoverable Waste (USD) |",
+          "| Category | Flagged Cost (USD) |",
           "|---|---:|"
         ];
         Object.keys(s.breakdown).forEach(function (k) {
@@ -1287,7 +1268,7 @@
           "",
           "## Next Steps",
           "- **Guardrails & MCP Pre-Audit:** Scan tool manifests at " + CTA_MCPGATE_URL + " ($49 Pro Pass / $149/mo Team Guard).",
-          "- **Full 48-Hour Deterministic Audit:** " + CTA_AUDIT_OFFER + " — reply or visit " + CTA_MCPGATE_URL + "."
+          "- **Trace audit** · " + CTA_AUDIT_OFFER + " https://runtime.norynta.com/request/audit?utm_source=github-report"
         );
         return lines.join("\n") + "\n";
       }
@@ -1347,8 +1328,9 @@
 
         function renderSummaryToDom(s, elapsedMs) {
           var wastePct = s.total_spend_usd > 0 ? (s.recoverable_waste_usd / s.total_spend_usd) * 100.0 : 0.0;
+          document.getElementById("kpi-success-label").textContent = s.tasks_without_outcome ? "Estimated cost per successful task" : "Cost per successful task";
           document.getElementById("kpi-success").textContent = s.cost_per_successful_task_usd === null ? "n/a" : fmtMoney(s.cost_per_successful_task_usd, 2);
-          document.getElementById("kpi-success-sub").textContent = s.successful_tasks + " of " + s.total_sessions + " tasks" + (s.tasks_without_outcome ? " · " + s.tasks_without_outcome + " with no recorded outcome" : "");
+          document.getElementById("kpi-success-sub").textContent = s.successful_tasks + " of " + s.total_sessions + " tasks" + (s.tasks_without_outcome ? " · " + s.tasks_without_outcome + " assumed successful without outcomes" : "");
           document.getElementById("kpi-spend").textContent = fmtMoney(s.total_spend_usd, 2);
           document.getElementById("kpi-records").textContent = s.total_records + " records · " + s.total_sessions + " sessions";
           document.getElementById("kpi-waste").textContent = fmtMoney(s.recoverable_waste_usd, 2);
@@ -1361,14 +1343,7 @@
             shareLink.href = "https://x.com/intent/tweet?text=" + encodeURIComponent(buildDemoShareText(s));
           }
 
-          var badge = document.getElementById("kpi-badge");
-          if (s.passes_3x_fee_bar) {
-            badge.textContent = "PASS (>= 3x fee)";
-            badge.className = "badge badge-pass";
-          } else {
-            badge.textContent = "BELOW 3x FEE";
-            badge.className = "badge badge-fail";
-          }
+          document.getElementById("kpi-break-even").textContent = "Covering the fee alone takes " + fmtMoney(s.audit_fee_usd/12, 2) + "/month in actual savings for one year.";
 
           if (s.source_format === "otel_langsmith_jsonl") {
             document.getElementById("kpi-cat1-label").textContent = "Retry-Loop Waste";
@@ -1532,7 +1507,7 @@
 
         function buildDemoShareText(s) {
           var pct = s.total_spend_usd > 0 ? ((s.recoverable_waste_usd / s.total_spend_usd) * 100.0).toFixed(1) : "0.0";
-          return "Audited AI agent traces locally with Norynta Runtime: " + pct + "% recoverable waste (" + fmtMoney(s.annualized_recoverable_usd, 0) + "/yr annualized). Zero data uploaded: https://norynta.github.io/agent-cost-audit/";
+          return "Audited AI agent traces locally with Norynta Runtime: " + pct + "% of sample costs flagged (" + fmtMoney(s.annualized_recoverable_usd, 0) + "/yr if the sample repeats). Data stays local. https://norynta.github.io/agent-cost-audit/";
         }
 
         document.getElementById("btn-download-json").addEventListener("click", function () {

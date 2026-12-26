@@ -537,9 +537,10 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;colo
   <div class="card cta">
     <div>
       <strong>Need help reviewing team spending and tool policies?</strong>
-      <div style="font-size:13px;color:var(--muted)">Ask about MCPGate Team Guard ($149/mo) or a Runtime pilot ($499/mo).</div>
+      <div style="font-size:13px;color:var(--muted)">Compare tool permissions with MCPGate or track costs across agents with Runtime Cloud Team.</div>
     </div>
-    <a class="btn" href="https://mcpgate.norynta.com/?utm_source=runtime_ui&utm_medium=local_dashboard" target="_blank" rel="noopener">Open Norynta Control Plane &rarr;</a>
+    <a class="btn" href="https://mcpgate.norynta.com/?utm_source=runtime_ui&utm_medium=local_dashboard" target="_blank" rel="noopener noreferrer">MCPGate Team Guard ($149/mo) &rarr;</a>
+    <a class="btn" href="https://runtime.norynta.com/request/team?utm_source=local-dashboard" target="_blank" rel="noopener noreferrer">Runtime Team ($499/mo) &rarr;</a>
   </div>
 </div>
 <script>

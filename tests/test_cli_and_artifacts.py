@@ -144,6 +144,10 @@ class TestPackageAndAnalyzerEdgeCases(unittest.TestCase):
         self.assertIn("## Next Steps", md)
         self.assertIn("https://mcpgate.norynta.com", md)
         self.assertIn("$999", md)
+        self.assertIn("https://runtime.norynta.com/request/audit?utm_source=cli-report", md)
+        self.assertIn("$83.25/month", md)
+        self.assertNotIn("3x fee", md.lower())
+        self.assertNotIn("request/audit", agent_cost_audit.render_markdown(summary, include_cta=False))
         self.assertIn(agent_cost_audit.ZERO_LIABILITY_DISCLAIMER, md)
 
 
@@ -166,7 +170,8 @@ class TestCliModes(unittest.TestCase):
             "$35.00",
             "$12.00",
             "$4,223.57/yr",
-            "PASS (>= 3x fee)",
+            "Projected Flagged Cost if the Sample Repeats",
+            "$83.25/month",
             "https://mcpgate.norynta.com",
             "$999",
             "DISCLAIMER:",
@@ -370,6 +375,9 @@ class TestStaticBrowserDemo(unittest.TestCase):
         html = (ROOT_DIR / "index.html").read_text(encoding="utf-8")
         self.assertIn("https://mcpgate.norynta.com", html)
         self.assertIn("$999", html)
+        self.assertIn("kpi-break-even", html)
+        self.assertNotIn("3x fee", html.lower())
+        self.assertNotIn("Annualized Savings", html)
         self.assertIn("DISCLAIMER:", html)
         self.assertNotIn("buy.stripe.com", html)
         # Ensure zero external CDN scripts, stylesheets, or network calls

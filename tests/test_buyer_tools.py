@@ -38,23 +38,35 @@ class BuyerTools(unittest.TestCase):
         self.assertIn("connect-src 'none'", html)
         self.assertIn("form-action 'none'", html)
         self.assertIn("mailto:zach@norynta.com?", html)
-        self.assertIn("https://buy.stripe.com/00w28rdrP85h8mSaoC8Vi09", html)
-        self.assertIn("https://buy.stripe.com/aFadR93Rf1GT9qW1S68Vi08", html)
         for forbidden in ["<textarea", "<form", "fetch(", "localStorage"]:
             self.assertNotIn(forbidden, html)
 
-    def test_scoped_business_checkout(self):
+    def test_workspace_checkout_before_optional_questions(self):
         page = (ROOT / "scope.html").read_text()
-        self.assertLess(page.index('id="draft"'), page.index('id="pay"'))
+        self.assertLess(page.index('id="pay"'), page.index('id="draft"'))
         self.assertIn('aria-describedby="terms"', page)
-        self.assertIn("confirmed pilot scope and cancellation terms", page)
+        self.assertIn("Cancel in the billing portal", page)
         self.assertIn("renews at $499 per month", page)
-        self.assertIn("confirmed audit scope and timing", page)
+        self.assertIn("outside the EU and UK", page)
         self.assertIn("$999 fee covers one audit", page)
-        # If the script cannot select the product, do not default to the wrong link.
-        self.assertNotIn("buy.stripe.com", page.split("<script>")[0])
-        self.assertIn('<div id="payment" class="payment" hidden>', page)
-        self.assertIn('scope.html?from=repo&offer=pilot', (ROOT / "README.md").read_text())
+        self.assertIn("['pilot','team'].includes", page)
+        fallback = page.split("<noscript>")[1].split("</noscript>")[0]
+        for offer in ["team", "audit", "review"]:
+            url = "https://runtime.norynta.com/request/" + offer + "?utm_source=github-scope"
+            self.assertIn(url, fallback)
+            self.assertIn(url, page.replace(fallback, ""))
+        for path, source, offers in [
+            ("README.md", "github-readme", ["team", "audit", "review"]),
+            ("index.html", "github-demo", ["team", "audit"]),
+            ("reconcile.html", "github-invoice", ["audit"]),
+            ("support.html", "support-example", ["team", "audit"]),
+            ("scope.html", "github-scope", ["team", "audit", "review"]),
+        ]:
+            text = (ROOT / path).read_text()
+            self.assertNotIn("buy.stripe.com", text)
+            self.assertNotIn("confirm scope before payment", text.lower())
+            for offer in offers:
+                self.assertIn(f"https://runtime.norynta.com/request/{offer}?utm_source={source}", text)
 
     def test_first_outcome_instructions(self):
         text = (ROOT / "README.md").read_text()
