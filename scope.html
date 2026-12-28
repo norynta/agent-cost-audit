@@ -55,10 +55,14 @@ button:hover,.cta:hover{outline:2px solid #fff}
 <nav><strong>Norynta Runtime</strong><a href="./">Free trace analysis</a><a href="reconcile.html">Invoice matching</a></nav>
 <h1>What does each successful AI task cost you?</h1>
 <p>Businesses outside the EU and UK can buy directly. Save a workspace key to access your purchase. Stripe shows applicable tax before payment. <a href="https://runtime.norynta.com/demo?utm_source=github-scope">Try a free example first</a>.</p>
+<p><strong>Is a cheaper release costing your client more per resolved ticket?</strong>
+In this example, both agents handle the same 100 tickets. Including retries, A spends $90 and resolves 90 ($1 each). B spends $84 and resolves 70 ($1.20 each).
+<a href="https://runtime.norynta.com/release-comparison?utm_source=github-scope">Compare your own totals for free</a>.
+For a one-time review of both releases, choose “Compare two agent releases” below.</p>
 <div class="grid" role="radiogroup" aria-label="Choose a service">
 <label class="card"><input type="radio" name="offer" value="audit" checked><span><strong>48-hour trace audit</strong><b>$999 <small>one time</small></b>
 <span>Review one workflow. Receive a ranked cost breakdown and recommendations within 48 hours after providing a usable, anonymized trace sample.</span></span></label>
-<label class="card"><input type="radio" name="offer" value="pilot"><span><strong>Runtime Cloud Team</strong><b>$499 <small>renews monthly</small></b>
+<label class="card"><input type="radio" name="offer" value="pilot"><span><strong>Runtime Cloud Team</strong><b>$169 <small>renews monthly</small></b>
 <span>Track cost per successful task across up to 1,000,000 calls per calendar month in one workspace. Your model provider bills separately.</span></span></label>
 </div>
 <div id="payment" class="payment" hidden>
@@ -67,7 +71,7 @@ button:hover,.cta:hover{outline:2px solid #fff}
 <a href="https://runtime.norynta.com/request/review?utm_source=github-scope">Compare two agent releases ($399 once) →</a>
 </div>
 <noscript><p>Choose the service to buy. Team renews monthly. Cancel in the billing portal.</p>
-<p><a href="https://runtime.norynta.com/request/team?utm_source=github-scope">Get Team ($499/month)</a> ·
+<p><a href="https://runtime.norynta.com/request/team?utm_source=github-scope">Get Team ($169/month)</a> ·
 <a href="https://runtime.norynta.com/request/audit?utm_source=github-scope">Order a trace audit ($999 once)</a> ·
 <a href="https://runtime.norynta.com/request/review?utm_source=github-scope">Order a release review ($399 once)</a></p></noscript>
 <details id="questions" hidden><summary>Questions before buying? Prepare an optional email</summary>
@@ -109,21 +113,21 @@ function render() {
   const pilot = document.querySelector('[value=pilot]').checked
   const subject = (pilot ? 'Runtime Team inquiry' : 'Trace audit inquiry') + ' - ' + source
   const body = [
-    pilot ? 'I have a question about Runtime Team ($499/month).' : 'I have a question about the $999 trace audit.',
+    pilot ? 'I have a question about Runtime Team ($169/month).' : 'I have a question about the $999 trace audit.',
     '', 'Outcome: ' + byId('workflow').value, 'Goal: ' + byId('need').value, 'System: ' + byId('system').value,
     'Monthly spend: ' + byId('spend').value, 'Decision: ' + byId('when').value
   ].join('\r\n')
   byId('economics').textContent = pilot
-    ? 'The fee alone would require $499 in monthly value to break even. Allow for your integration costs too.'
+    ? 'The fee alone would require $169 in monthly value to break even. Allow for your integration costs too.'
     : 'To cover the fee in a year, you would need $83.25 in monthly savings before implementation costs.'
   byId('preview').textContent = 'To: zach@norynta.com\nSubject: ' + subject + '\n\n' + body
   byId('pay').href = pilot
     ? 'https://runtime.norynta.com/request/team?utm_source=github-scope'
     : 'https://runtime.norynta.com/request/audit?utm_source=github-scope'
   byId('terms').textContent = pilot
-    ? 'Team activates when Stripe confirms payment. It renews at $499 per month. Cancel in the billing portal to stop at the end of the paid period.'
+    ? 'Team activates when Stripe confirms payment. It renews at $169 per month. Cancel in the billing portal to stop at the end of the paid period.'
     : 'The $999 fee covers one audit. After payment, a specialist arranges a secure handoff. Leave out credentials and customer records.'
-  byId('pay').textContent = pilot ? 'Get Team ($499/month) →' : 'Order the audit ($999 once) →'
+  byId('pay').textContent = pilot ? 'Get Team ($169/month) →' : 'Order the audit ($999 once) →'
   byId('payment').hidden = false
   byId('questions').hidden = false
   byId('copy').hidden = false
