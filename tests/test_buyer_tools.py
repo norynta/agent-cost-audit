@@ -10,6 +10,16 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class BuyerTools(unittest.TestCase):
+    def test_runtime_team_price_and_release_example(self):
+        for path in ("README.md", "index.html", "scope.html", "support.html", "agent_cost_audit/proxy.py"):
+            with self.subTest(path=path):
+                copy = (ROOT / path).read_text()
+                self.assertIn("$169", copy)
+                self.assertNotIn("$499", copy)
+        scope = (ROOT / "scope.html").read_text()
+        self.assertIn("https://runtime.norynta.com/release-comparison?utm_source=github-scope", scope)
+        self.assertIn("$399 once", scope)
+
     def test_budget_check(self):
         workflow = (ROOT / "examples/agent-budget.yml").read_text()
         script = textwrap.dedent(workflow.split("<<'PY'\n")[1].rsplit("\n          PY", 1)[0])
@@ -46,7 +56,7 @@ class BuyerTools(unittest.TestCase):
         self.assertLess(page.index('id="pay"'), page.index('id="draft"'))
         self.assertIn('aria-describedby="terms"', page)
         self.assertIn("Cancel in the billing portal", page)
-        self.assertIn("renews at $499 per month", page)
+        self.assertIn("renews at $169 per month", page)
         self.assertIn("outside the EU and UK", page)
         self.assertIn("$999 fee covers one audit", page)
         self.assertIn("['pilot','team'].includes", page)

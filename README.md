@@ -9,6 +9,8 @@ Cost per Successful Task: $37.67 (3 of 4 tasks)
 
 That is the bundled synthetic demo (`agent-cost-audit demo`). [Try different numbers locally in your browser](https://runtime.norynta.com/demo?utm_source=github-readme) or [record your first outcome](https://runtime.norynta.com/docs?utm_source=github-readme) without calling a model.
 
+Comparing releases for a client? On the same 100 tickets, $90 for 90 resolutions costs $1 each. Spending $84 for 70 resolutions raises that to $1.20. Include retries in both totals. [Open Norynta Runtime](https://runtime.norynta.com/?utm_source=buyer&utm_medium=referral&utm_campaign=r682-4759) and choose **Compare two agent releases** for the free calculator. Eligible businesses outside the EU and UK can choose **Buy a $399 release review** for a one-time comparison of one workflow.
+
 ### How a task is counted
 
 One `trace_id` is one task. A task that ended in an error, timeout or escalation is not successful. Otherwise a recorded `trace_outcome` decides, such as `success` or `failed`. A task with a call the proxy blocked is not successful unless its outcome says so. A task with no failure and no recorded outcome counts as successful, and the report says how many there were, so record outcomes for a number you can trust. When you log through the proxy, send the same `X-Norynta-Trace-Id` header on every call of a task. Without it, each call counts as its own task.
@@ -35,7 +37,7 @@ req_002,0.018
 
 The report separates price differences from duplicate IDs and missing records on either side. Only one-to-one matches count toward the net difference. Repeated IDs may reflect split charges. Check taxes, cached tokens, discounts and billing windows before disputing an invoice. This tool cannot reconcile aggregated invoices without request IDs.
 
-For a business workflow, [compare Team and a trace audit](https://norynta.github.io/agent-cost-audit/scope.html?from=repo) or [get Runtime Team for $499/month](https://runtime.norynta.com/request/team?utm_source=github-readme). Keep logs and keys private.
+For a business workflow, [compare Team and a trace audit](https://norynta.github.io/agent-cost-audit/scope.html?from=repo) or [get Runtime Team for $169/month](https://runtime.norynta.com/request/team?utm_source=github-readme). Keep logs and keys private.
 
 ## In-Line Runtime Circuit Breaker & Tool Firewall (`v0.4.0`)
 
@@ -248,7 +250,7 @@ python3 -m unittest discover -s tests -p "test_*.py" -v
 
 Businesses outside the EU and UK can order directly. Create or open a Runtime workspace and save its key. Stripe shows applicable tax before payment. For one-time services, a specialist arranges a secure handoff after payment. Never send credentials or raw customer records.
 
-- **[Runtime Cloud Team ($499 per month)](https://runtime.norynta.com/request/team?utm_source=github-readme)**. Track cost per successful task across up to 1,000,000 calls per calendar month in one workspace. Renews monthly. Cancel in the billing portal to stop at the end of the paid period. Your model provider bills separately.
+- **[Runtime Cloud Team ($169 per month)](https://runtime.norynta.com/request/team?utm_source=github-readme)**. Track cost per successful task across up to 1,000,000 calls per calendar month in one workspace. Renews monthly. Cancel in the billing portal to stop at the end of the paid period. Your model provider bills separately.
 - **[48-hour trace audit ($999 once)](https://runtime.norynta.com/request/audit?utm_source=github-readme)**. Receive a ranked cost breakdown and recommendations within 48 hours after providing one usable, anonymized sample.
 - **[Agent release review ($399 once)](https://runtime.norynta.com/request/review?utm_source=github-readme)**. Compare the cost and actions of two releases on the same cases. Includes a reusable local checker.
 - **[MCPGate](https://mcpgate.norynta.com)**. Check public tool manifests for risky permissions before installation.
