@@ -55,3 +55,18 @@ The share of broken tasks is our choice, not a measurement of real workloads. Re
 The first attempt of 600 runs is not used. We sent requests too fast, the provider rate-limited us, and 55 runs were lost unevenly between tasks. It also showed a fault in the proxy: it counted the SDK's automatic retries of provider errors as an agent loop. In that attempt `runtime` cost 8.8% less per successful task but finished 110 of 181 runs, against 145 of 181 for `direct`.
 
 Before the second attempt we fixed that fault, slowed down, let the SDK retry provider errors up to 8 times, and added a fourth arm, `runtime-10` (`--max-retries 10`), for 800 runs. We also report the change in tasks completed next to every cost change, because a lower cost per success can hide lost work.
+
+## What would the extra failures cost your team?
+
+The benchmark above measures model spend. To include staff time, use your own cost per failed task. Here is a separate hypothetical example.
+
+Suppose your team runs the same 600 refund requests through two releases. Model spend falls from $90 to $66, but failures rise from 6 to 14. At $4 of staff time per failure, those eight extra fixes cost $32. Total cost rises from **$114 to $122**.
+
+Try this example in our free [Batch Review checker](https://norynta.com/try/batch-review/?utm_source=directory&utm_medium=referral&utm_campaign=r684-6298#impact). Replace the sample with these rows and select **Check rows**. The checker runs in your browser.
+
+```csv
+workflow,tasks,old_failures,new_failures,old_spend,new_spend,cost_per_failure
+Refunds,600,6,14,90,66,4
+```
+
+For an independent decision and retest list for one workflow across two releases, follow **See the $399 release review**, then **Order the $399 release review**. Online checkout requires a Runtime workspace and is available to businesses outside the EU and UK.
